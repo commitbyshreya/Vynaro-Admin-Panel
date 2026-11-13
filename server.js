@@ -10,7 +10,9 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const port = Number(process.env.PORT || 8787);
-const uploadDirectory = path.join(__dirname, "uploads");
+const uploadDirectory = process.env.VERCEL
+    ? path.join("/tmp", "vynaro-uploads")
+    : path.join(__dirname, "uploads");
 
 fs.mkdirSync(uploadDirectory, { recursive: true });
 
