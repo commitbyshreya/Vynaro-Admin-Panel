@@ -19,9 +19,9 @@ Deploy the repository as a Vercel project and add `MONGODB_URI` and `ADMIN_KEY` 
 
 ## Listing fields
 
-The admin form supports category, listing type, name, location, price, BHK, built-up area, furnishing, description, amenity checkboxes, up to 12 images, featured state, and published state. Prices are normalized to a consistent `₹... Cr` or `₹... Lac` display format, and BHK, area, and furnishing are combined into the storefront metadata line. Uploaded files are stored in `admin-panel/uploads` and listing records are stored in MongoDB.
+The admin form supports category, listing type, name, location, price, BHK, built-up area, furnishing, description, amenity checkboxes, up to 12 images, featured state, and published state. Prices are normalized to a consistent `₹... Cr` or `₹... Lac` display format, and BHK, area, and furnishing are combined into the storefront metadata line. Uploaded images are stored as binary data in MongoDB and served through `/api/images/:propertyId/:index`. Each image is limited to 1 MB so a listing stays below MongoDB's 16 MB document limit.
 
 ## Storefront integration
 
-The storefront fetches `/api/properties/public` on load. Published records are placed into their matching Buy, Projects, Commercial, or Luxury collection, and uploaded image paths are resolved through the admin server. Demo listings remain as fallback content when the admin server is unavailable.
+The storefront fetches `/api/properties/public` on load. Published records are placed into their matching Buy, Projects, Commercial, or Luxury collection, and image URLs are resolved through the admin server. Demo listings remain as fallback content when the admin server is unavailable.
 # Vynaro-Admin-Panel

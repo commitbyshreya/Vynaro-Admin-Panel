@@ -3,18 +3,11 @@ import express from "express";
 import mongoose from "mongoose";
 import multer from "multer";
 import path from "node:path";
-import crypto from "node:crypto";
-import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const port = Number(process.env.PORT || 8787);
-const uploadDirectory = process.env.VERCEL
-    ? path.join("/tmp", "vynaro-uploads")
-    : path.join(__dirname, "uploads");
-
-fs.mkdirSync(uploadDirectory, { recursive: true });
 
 app.use((request, response, next) => {
     response.header("Access-Control-Allow-Origin", process.env.STOREFRONT_ORIGIN || "*");
@@ -36,7 +29,7 @@ const propertySchema = new mongoose.Schema({
     furnishing: { type: String, default: "" },
     description: { type: String, default: "", trim: true },
     amenities: { type: [String], default: [] },
-    images: { type: [String], default: [] },
+    images: { type: [mongoose.Schema.Types.Mixed], default: [] },
     featured: { type: Boolean, default: false },
     published: { type: Boolean, default: true },
 }, { timestamps: true });
@@ -53,17 +46,9 @@ const leadSchema = new mongoose.Schema({
 
 const Lead = mongoose.model("Lead", leadSchema);
 
-const storage = multer.diskStorage({
-    destination: (_request, _file, callback) => callback(null, uploadDirectory),
-    filename: (_request, file, callback) => {
-        const extension = path.extname(file.originalname).toLowerCase();
-        callback(null, `${Date.now()}-${crypto.randomUUID()}${extension}`);
-    },
-});
-
 const upload = multer({
-    storage,
-    limits: { files: 12, fileSize: 8 * 1024 * 1024 },
+    storage: multer.memoryStorage(),
+    limits: { files: 12, fileSize: 1024 * 1024 },
     fileFilter: (_request, file, callback) => {
         callback(null, file.mimetype.startsWith("image/"));
     },
@@ -88,7 +73,7 @@ function connectToDatabase() {
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use("/uploads", express.static(uploadDirectory));
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/api", async (_request, response, next) => {
     try {
@@ -156,6 +141,28 @@ function getPayload(request, existing = {}) {
     };
 }
 
+function getImageUrl(propertyId, image, index) {
+    if (typeof image === "string") return image;
+    return image?.data ? `/api/images/${propertyId}/${index}` : "";
+}
+
+function serializeProperty(property) {
+    const result = { ...property, _id: String(property._id) };
+    result.images = (property.images || []).map((image, index) => getImageUrl(result._id, image, index)).filter(Boolean);
+    return result;
+}
+
+function getExistingImages(request, property) {
+    if (!request.body.existingImages) return property.images;
+
+    const requestedImages = JSON.parse(request.body.existingImages);
+    return requestedImages.map((image) => {
+        if (typeof image !== "string") return null;
+        const match = image.match(/^\/api\/images\/[^/]+\/(\d+)$/);
+        return match ? property.images[Number(match[1])] : image;
+    }).filter(Boolean);
+}
+
 app.get("/api/health", (_request, response) => {
     response.json({ ok: true, database: mongoose.connection.readyState === 1 });
 });
@@ -163,7 +170,7 @@ app.get("/api/health", (_request, response) => {
 app.get("/api/properties", requireAdmin, async (_request, response) => {
     try {
         const properties = await Property.find().sort({ createdAt: -1 }).lean();
-        response.json(properties);
+        response.json(properties.map(serializeProperty));
     } catch (error) {
         response.status(500).json({ error: error.message });
     }
@@ -172,7 +179,7 @@ app.get("/api/properties", requireAdmin, async (_request, response) => {
 app.get("/api/properties/public", async (_request, response) => {
     try {
         const properties = await Property.find({ published: true }).sort({ featured: -1, createdAt: -1 }).lean();
-        response.json(properties);
+        response.json(properties.map(serializeProperty));
     } catch (error) {
         response.status(500).json({ error: error.message });
     }
@@ -204,11 +211,32 @@ app.get("/api/leads", requireAdmin, async (_request, response) => {
     }
 });
 
+app.get("/api/images/:propertyId/:index", async (request, response) => {
+    try {
+        const index = Number(request.params.index);
+        if (!Number.isInteger(index) || index < 0) return response.status(400).json({ error: "Invalid image index." });
+
+        const property = await Property.findById(request.params.propertyId).select("images");
+        const image = property?.images?.[index];
+        if (!image?.data) return response.status(404).send("Image not found.");
+
+        response.type(image.contentType || "application/octet-stream");
+        response.set("Cache-Control", "public, max-age=31536000, immutable");
+        return response.send(image.data);
+    } catch (error) {
+        return response.status(400).json({ error: error.message });
+    }
+});
+
 app.post("/api/properties", requireAdmin, upload.array("images", 12), async (request, response) => {
     try {
-        const uploadedImages = request.files.map((file) => `/uploads/${file.filename}`);
+        const uploadedImages = request.files.map((file) => ({
+            data: file.buffer,
+            contentType: file.mimetype,
+            filename: file.originalname,
+        }));
         const property = await Property.create({ ...getPayload(request), images: uploadedImages });
-        response.status(201).json(property);
+        response.status(201).json(serializeProperty(property.toObject()));
     } catch (error) {
         response.status(400).json({ error: error.message });
     }
@@ -219,11 +247,15 @@ app.put("/api/properties/:id", requireAdmin, upload.array("images", 12), async (
         const property = await Property.findById(request.params.id);
         if (!property) return response.status(404).json({ error: "Property not found." });
 
-        const existingImages = request.body.existingImages ? JSON.parse(request.body.existingImages) : property.images;
-        const uploadedImages = request.files.map((file) => `/uploads/${file.filename}`);
+        const existingImages = getExistingImages(request, property);
+        const uploadedImages = request.files.map((file) => ({
+            data: file.buffer,
+            contentType: file.mimetype,
+            filename: file.originalname,
+        }));
         property.set({ ...getPayload(request, property), images: [...existingImages, ...uploadedImages] });
         await property.save();
-        response.json(property);
+        response.json(serializeProperty(property.toObject()));
     } catch (error) {
         response.status(400).json({ error: error.message });
     }
