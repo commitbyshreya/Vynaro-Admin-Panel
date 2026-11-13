@@ -13,6 +13,10 @@ A small Node.js + Express + MongoDB admin application for managing Buy, Projects
 
 The MongoDB connection string is intentionally read from `.env` and is not committed to the repository.
 
+## Vercel deployment
+
+Deploy the repository as a Vercel project and add `MONGODB_URI` and `ADMIN_KEY` under Project Settings → Environment Variables. Redeploy after adding or changing either variable. Vercel uses `api/index.js` as the serverless entrypoint; uploaded files are temporary on Vercel, so use a persistent object-storage provider for production image uploads.
+
 ## Listing fields
 
 The admin form supports category, listing type, name, location, price, BHK, built-up area, furnishing, description, amenity checkboxes, up to 12 images, featured state, and published state. Prices are normalized to a consistent `₹... Cr` or `₹... Lac` display format, and BHK, area, and furnishing are combined into the storefront metadata line. Uploaded files are stored in `admin-panel/uploads` and listing records are stored in MongoDB.

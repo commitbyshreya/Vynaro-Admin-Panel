@@ -67,10 +67,36 @@ const upload = multer({
     },
 });
 
+let databaseConnection;
+
+function connectToDatabase() {
+    if (!process.env.MONGODB_URI) {
+        return Promise.reject(new Error("MONGODB_URI is not configured on the server."));
+    }
+
+    if (!databaseConnection) {
+        databaseConnection = mongoose.connect(process.env.MONGODB_URI).catch((error) => {
+            databaseConnection = undefined;
+            throw error;
+        });
+    }
+
+    return databaseConnection;
+}
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(uploadDirectory));
 app.use(express.static(path.join(__dirname, "public")));
+app.use("/api", async (_request, response, next) => {
+    try {
+        await connectToDatabase();
+        return next();
+    } catch (error) {
+        console.error("MongoDB connection failed:", error.message);
+        return response.status(503).json({ error: "Database connection is unavailable." });
+    }
+});
 
 function requireAdmin(request, response, next) {
     if (!process.env.ADMIN_KEY) {
@@ -215,11 +241,15 @@ app.get("*", (_request, response) => {
     response.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-mongoose.connect(process.env.MONGODB_URI)
-    .then(() => {
-        app.listen(port, () => console.log(`Vynaro admin panel: http://localhost:${port}`));
-    })
-    .catch((error) => {
-        console.error("MongoDB connection failed:", error.message);
-        process.exit(1);
-    });
+if (!process.env.VERCEL) {
+    connectToDatabase()
+        .then(() => {
+            app.listen(port, () => console.log(`Vynaro admin panel: http://localhost:${port}`));
+        })
+        .catch((error) => {
+            console.error("MongoDB connection failed:", error.message);
+            process.exitCode = 1;
+        });
+}
+
+export default app;
