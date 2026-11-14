@@ -146,6 +146,15 @@ function getImageUrl(propertyId, image, index) {
     return image?.data ? `/api/images/${propertyId}/${index}` : "";
 }
 
+function imageDataToBuffer(data) {
+    if (Buffer.isBuffer(data)) return data;
+    if (data?.buffer && Buffer.isBuffer(data.buffer)) return data.buffer;
+    if (data?.buffer instanceof Uint8Array) return Buffer.from(data.buffer);
+    if (data instanceof Uint8Array) return Buffer.from(data);
+    if (typeof data?.value === "function") return Buffer.from(data.value(true));
+    return null;
+}
+
 function serializeProperty(property) {
     const result = { ...property, _id: String(property._id) };
     result.images = (property.images || []).map((image, index) => getImageUrl(result._id, image, index)).filter(Boolean);
@@ -227,11 +236,13 @@ app.get("/api/images/:propertyId/:index", async (request, response) => {
 
         const property = await Property.findById(request.params.propertyId).select("images");
         const image = property?.images?.[index];
-        if (!image?.data) return response.status(404).send("Image not found.");
+        const imageData = imageDataToBuffer(image?.data);
+        if (!imageData) return response.status(404).send("Image not found.");
 
         response.type(image.contentType || "application/octet-stream");
         response.set("Cache-Control", "public, max-age=31536000, immutable");
-        return response.send(image.data);
+        response.set("Content-Length", String(imageData.length));
+        return response.send(imageData);
     } catch (error) {
         return response.status(400).json({ error: error.message });
     }
