@@ -48,7 +48,7 @@ const Lead = mongoose.model("Lead", leadSchema);
 
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { files: 12, fileSize: 1024 * 1024 },
+    limits: { files: 12, fileSize: 4 * 1024 * 1024 },
     fileFilter: (_request, file, callback) => {
         callback(null, file.mimetype.startsWith("image/"));
     },
@@ -163,6 +163,15 @@ function getExistingImages(request, property) {
     }).filter(Boolean);
 }
 
+function validateImageSize(images) {
+    const totalBytes = images.reduce((total, image) => total + (Buffer.isBuffer(image.data) ? image.data.length : 0), 0);
+    if (totalBytes > 14 * 1024 * 1024) {
+        const error = new Error("The combined image size must be 14 MB or less per listing.");
+        error.statusCode = 413;
+        throw error;
+    }
+}
+
 app.get("/api/health", (_request, response) => {
     response.json({ ok: true, database: mongoose.connection.readyState === 1 });
 });
@@ -235,6 +244,7 @@ app.post("/api/properties", requireAdmin, upload.array("images", 12), async (req
             contentType: file.mimetype,
             filename: file.originalname,
         }));
+        validateImageSize(uploadedImages);
         const property = await Property.create({ ...getPayload(request), images: uploadedImages });
         response.status(201).json(serializeProperty(property.toObject()));
     } catch (error) {
@@ -253,7 +263,9 @@ app.put("/api/properties/:id", requireAdmin, upload.array("images", 12), async (
             contentType: file.mimetype,
             filename: file.originalname,
         }));
-        property.set({ ...getPayload(request, property), images: [...existingImages, ...uploadedImages] });
+        const images = [...existingImages, ...uploadedImages];
+        validateImageSize(images);
+        property.set({ ...getPayload(request, property), images });
         await property.save();
         response.json(serializeProperty(property.toObject()));
     } catch (error) {
@@ -269,6 +281,20 @@ app.delete("/api/properties/:id", requireAdmin, async (request, response) => {
     } catch (error) {
         response.status(400).json({ error: error.message });
     }
+});
+
+app.use((error, _request, response, next) => {
+    if (error instanceof multer.MulterError) {
+        if (error.code === "LIMIT_FILE_SIZE") {
+            return response.status(413).json({ error: "Each image must be 4 MB or smaller." });
+        }
+        if (error.code === "LIMIT_FILE_COUNT") {
+            return response.status(413).json({ error: "You can upload up to 12 images." });
+        }
+        return response.status(400).json({ error: `Upload failed: ${error.message}` });
+    }
+    if (error.statusCode) return response.status(error.statusCode).json({ error: error.message });
+    return next(error);
 });
 
 app.get("*", (_request, response) => {

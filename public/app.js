@@ -40,8 +40,14 @@ function renderLogin(error = "") {
 
 async function api(path, options = {}) {
     const response = await fetch(path, { ...options, headers: { "x-admin-key": adminKey, ...(options.headers || {}) } });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Request failed.");
+    const body = await response.text();
+    let data = {};
+    try {
+        data = body ? JSON.parse(body) : {};
+    } catch {
+        data = {};
+    }
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
     return data;
 }
 
@@ -104,7 +110,7 @@ function renderPropertyCard(property) {
 function openForm(property = null) {
     editingId = property?._id || null;
     const modalRoot = document.querySelector("#modal-root");
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="form-modal"><div class="modal-heading"><div><p class="kicker">${property ? "Edit listing" : "New listing"}</p><h2>${property ? escapeHtml(property.name) : "Add a property"}</h2></div><button id="close-modal" class="close-button">×</button></div><form id="property-form" class="property-form" enctype="multipart/form-data"><div class="form-grid"><label>Collection<select name="category" required>${["buy", "projects", "commercial", "luxury"].map((item) => `<option value="${item}" ${property?.category === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Listing type<input name="type" value="${escapeHtml(property?.type || "For Sale")}" required /></label><label>Property name<input name="name" value="${escapeHtml(property?.name || "")}" required /></label><label>Location<input name="location" value="${escapeHtml(property?.location || "")}" required /></label><label>Price<input name="price" value="${escapeHtml(property?.price || "")}" placeholder="₹4.70 Cr" required /></label><label>Listing details<input name="meta" value="${escapeHtml(property?.meta || "")}" placeholder="3 BHK · 1,080 sq.ft. · Semi-furnished" required /></label></div><label>Description<textarea name="description" rows="3" placeholder="Optional short description">${escapeHtml(property?.description || "")}</textarea></label><label>Amenities<textarea name="amenities" rows="3" placeholder="Parking, Security, Lift access">${escapeHtml(property?.amenities?.join(", ") || "")}</textarea></label><label>Property images<input name="images" type="file" accept="image/*" multiple /><small>Upload up to 12 images. New uploads are added to this listing.</small></label>${property?.images?.length ? `<div class="existing-images">${property.images.map((image) => `<img src="${escapeHtml(imageUrl(image))}" alt="" />`).join("")}</div><input type="hidden" name="existingImages" value='${escapeHtml(JSON.stringify(property.images))}' />` : ""}<div class="form-options"><label class="check-label"><input name="featured" type="checkbox" ${property?.featured ? "checked" : ""} /> Featured listing</label><label class="check-label"><input name="published" type="checkbox" ${property?.published !== false ? "checked" : ""} /> Published</label></div><div class="modal-actions"><button type="button" class="ghost-button" id="cancel-modal">Cancel</button><button class="primary-button" type="submit">${property ? "Save changes" : "Publish listing"} <span>↗</span></button></div><p id="form-error" class="form-error"></p></form></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="form-modal"><div class="modal-heading"><div><p class="kicker">${property ? "Edit listing" : "New listing"}</p><h2>${property ? escapeHtml(property.name) : "Add a property"}</h2></div><button id="close-modal" class="close-button">×</button></div><form id="property-form" class="property-form" enctype="multipart/form-data"><div class="form-grid"><label>Collection<select name="category" required>${["buy", "projects", "commercial", "luxury"].map((item) => `<option value="${item}" ${property?.category === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Listing type<input name="type" value="${escapeHtml(property?.type || "For Sale")}" required /></label><label>Property name<input name="name" value="${escapeHtml(property?.name || "")}" required /></label><label>Location<input name="location" value="${escapeHtml(property?.location || "")}" required /></label><label>Price<input name="price" value="${escapeHtml(property?.price || "")}" placeholder="₹4.70 Cr" required /></label><label>Listing details<input name="meta" value="${escapeHtml(property?.meta || "")}" placeholder="3 BHK · 1,080 sq.ft. · Semi-furnished" required /></label></div><label>Description<textarea name="description" rows="3" placeholder="Optional short description">${escapeHtml(property?.description || "")}</textarea></label><label>Amenities<textarea name="amenities" rows="3" placeholder="Parking, Security, Lift access">${escapeHtml(property?.amenities?.join(", ") || "")}</textarea></label><label>Property images<input name="images" type="file" accept="image/*" multiple /><small>Images are compressed automatically; 3.5 MB total upload limit.</small></label>${property?.images?.length ? `<div class="existing-images">${property.images.map((image) => `<img src="${escapeHtml(imageUrl(image))}" alt="" />`).join("")}</div><input type="hidden" name="existingImages" value='${escapeHtml(JSON.stringify(property.images))}' />` : ""}<div class="form-options"><label class="check-label"><input name="featured" type="checkbox" ${property?.featured ? "checked" : ""} /> Featured listing</label><label class="check-label"><input name="published" type="checkbox" ${property?.published !== false ? "checked" : ""} /> Published</label></div><div class="modal-actions"><button type="button" class="ghost-button" id="cancel-modal">Cancel</button><button class="primary-button" type="submit">${property ? "Save changes" : "Publish listing"} <span>↗</span></button></div><p id="form-error" class="form-error"></p></form></section></div>`;
     const legacyDetails = getLegacyDetails(property);
     const detailsLabel = [...document.querySelectorAll("#property-form label")].find((label) => label.textContent.includes("Listing details"));
     if (detailsLabel) {
@@ -128,6 +134,30 @@ function openForm(property = null) {
 
 function closeForm() { document.querySelector("#modal-root").innerHTML = ""; editingId = null; }
 
+function compressImage(file) {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        image.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => {
+                if (!blob) return reject(new Error(`Could not process ${file.name}.`));
+                resolve(new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.jpg`, { type: "image/jpeg" }));
+            }, "image/jpeg", 0.78);
+        };
+        image.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error(`Could not read ${file.name}.`));
+        };
+        image.src = objectUrl;
+    });
+}
+
 async function submitProperty(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -136,6 +166,14 @@ async function submitProperty(event) {
     formData.set("published", form.elements.published.checked ? "true" : "false");
     const endpoint = editingId ? `/api/properties/${editingId}` : "/api/properties";
     try {
+        const selectedFiles = [...form.elements.images.files];
+        formData.delete("images");
+        const compressedFiles = await Promise.all(selectedFiles.map(compressImage));
+        const totalBytes = compressedFiles.reduce((total, file) => total + file.size, 0);
+        if (totalBytes > 3.5 * 1024 * 1024) {
+            throw new Error("Please upload images totaling 3.5 MB or less.");
+        }
+        compressedFiles.forEach((file) => formData.append("images", file));
         await api(endpoint, { method: editingId ? "PUT" : "POST", body: formData });
         closeForm();
         await loadDashboard();

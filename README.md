@@ -19,7 +19,7 @@ Deploy the repository as a Vercel project and add `MONGODB_URI` and `ADMIN_KEY` 
 
 ## Listing fields
 
-The admin form supports category, listing type, name, location, price, BHK, built-up area, furnishing, description, amenity checkboxes, up to 12 images, featured state, and published state. Prices are normalized to a consistent `₹... Cr` or `₹... Lac` display format, and BHK, area, and furnishing are combined into the storefront metadata line. Uploaded images are stored as binary data in MongoDB and served through `/api/images/:propertyId/:index`. Each image is limited to 1 MB so a listing stays below MongoDB's 16 MB document limit.
+The admin form supports category, listing type, name, location, price, BHK, built-up area, furnishing, description, amenity checkboxes, up to 12 images, featured state, and published state. Prices are normalized to a consistent `₹... Cr` or `₹... Lac` display format, and BHK, area, and furnishing are combined into the storefront metadata line. Uploaded images are compressed in the browser, stored as binary data in MongoDB, and served through `/api/images/:propertyId/:index`. The upload request is limited to 3.5 MB to stay within Vercel's request limit.
 
 ## Storefront integration
 
