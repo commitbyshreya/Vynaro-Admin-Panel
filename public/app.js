@@ -51,7 +51,7 @@ async function api(path, options = {}) {
     return data;
 }
 
-function renderDashboard() {
+function renderDashboard(initialCategory = "all") {
     const categories = ["all", "buy", "projects", "commercial", "luxury"];
     app.innerHTML = `
     <main class="admin-shell">
@@ -62,7 +62,7 @@ function renderDashboard() {
       <section class="admin-layout">
         <aside class="admin-sidebar">
           <p class="sidebar-label">Collections</p>
-          <nav id="category-tabs">${categories.map((category, index) => `<button class="category-tab ${index === 0 ? "active" : ""}" data-category="${category}">${category === "all" ? "All listings" : category}</button>`).join("")}<button class="category-tab" id="leads-tab">Advisor leads <span>${leads.length}</span></button></nav>
+          <nav id="category-tabs">${categories.map((category) => `<button class="category-tab ${category === initialCategory ? "active" : ""}" data-category="${category}">${category === "all" ? "All listings" : category}</button>`).join("")}<button class="category-tab" id="leads-tab">Advisor leads <span>${leads.length}</span></button></nav>
           <div class="sidebar-note"><strong>${properties.length}</strong><span>total listings</span></div>
         </aside>
         <section class="listing-area">
@@ -73,7 +73,7 @@ function renderDashboard() {
       <div id="modal-root"></div>
     </main>`;
 
-    let activeCategory = "all";
+    let activeCategory = initialCategory;
     const drawListings = () => {
         const query = document.querySelector("#listing-search").value.toLowerCase();
         const filtered = properties.filter((property) => (activeCategory === "all" || property.category === activeCategory) && `${property.name} ${property.location}`.toLowerCase().includes(query));
@@ -84,6 +84,11 @@ function renderDashboard() {
     };
 
     document.querySelectorAll(".category-tab").forEach((button) => button.addEventListener("click", () => {
+        if (window.location.hash === "#leads") {
+            window.history.replaceState(null, "", window.location.pathname);
+            renderDashboard(button.dataset.category || "all");
+            return;
+        }
         activeCategory = button.dataset.category;
         document.querySelectorAll(".category-tab").forEach((item) => item.classList.toggle("active", item === button));
         drawListings();
