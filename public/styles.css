@@ -1,15 +1,22 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap');
 
 :root {
-    --forest: #173f35;
-    --forest-dark: #102f28;
-    --espresso: #2b211c;
-    --gold: #b89456;
-    --ivory: #f7f2e9;
-    --paper: #fffdf9;
-    --line: #ddd4c8;
-    --muted: #82786f;
-    --danger: #a3564c;
+    --forest: #641c30;
+    --forest-dark: #461321;
+    --espresso: #282329;
+    --gold: #c76b61;
+    --gold-soft: #d59a8d;
+    --ivory: #f6f4ef;
+    --paper: #fcfbf8;
+    --line: #ddd8cf;
+    --muted: #78736d;
+    --danger: #a5484b;
+    --rose: #f1eee7;
+    --olive: #777760;
+    --shadow-sm: 0 8px 24px rgba(72, 31, 37, .08);
+    --shadow-lg: 0 24px 70px rgba(72, 31, 37, .16);
+    --radius-sm: 4px;
+    --radius-md: 8px;
 }
 
 * {
@@ -20,8 +27,9 @@ body {
     margin: 0;
     background: var(--ivory);
     color: var(--espresso);
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Manrope', sans-serif;
     font-size: 14px;
+    letter-spacing: -.01em;
 }
 
 button,
@@ -40,15 +48,16 @@ button {
     display: grid;
     place-items: center;
     padding: 28px;
-    background: radial-gradient(circle at 15% 15%, #e9ddc8, transparent 35%), var(--ivory);
+    background: var(--ivory);
 }
 
 .auth-card {
     width: min(100%, 470px);
-    padding: 48px;
+    padding: 52px;
+    border-radius: var(--radius-md);
     background: var(--forest);
     color: white;
-    box-shadow: 0 28px 70px #2b211c22;
+    box-shadow: var(--shadow-lg);
 }
 
 .kicker,
@@ -57,8 +66,8 @@ button {
 .property-form label {
     color: var(--gold);
     font-size: 10px;
-    font-weight: 700;
-    letter-spacing: .14em;
+    font-weight: 800;
+    letter-spacing: .16em;
     text-transform: uppercase;
 }
 
@@ -67,7 +76,7 @@ button {
 .listing-toolbar h2,
 .form-modal h2 {
     margin: 8px 0 16px;
-    font-family: 'Playfair Display', serif;
+    font-family: 'DM Serif Display', serif;
     font-weight: 400;
     line-height: 1.05;
 }
@@ -97,7 +106,7 @@ select,
 textarea {
     width: 100%;
     border: 1px solid var(--line);
-    border-radius: 0;
+    border-radius: var(--radius-sm);
     padding: 13px 14px;
     background: var(--paper);
     color: var(--espresso);
@@ -108,7 +117,7 @@ input:focus,
 select:focus,
 textarea:focus {
     border-color: var(--gold);
-    box-shadow: 0 0 0 3px #b8945624;
+    box-shadow: 0 0 0 4px #c76b6126;
 }
 
 .auth-card input {
@@ -122,14 +131,22 @@ textarea:focus {
 .text-button {
     border: 0;
     padding: 13px 18px;
+    border-radius: var(--radius-sm);
     font-weight: 700;
     letter-spacing: .06em;
     text-transform: uppercase;
 }
 
 .primary-button {
-    background: var(--gold);
+    background: var(--forest);
     color: white;
+    transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+
+.primary-button:hover {
+    background: var(--forest-dark);
+    box-shadow: var(--shadow-sm);
+    transform: translateY(-1px);
 }
 
 .primary-button span {
@@ -137,7 +154,7 @@ textarea:focus {
 }
 
 .ghost-button {
-    border: 1px solid var(--gold);
+    border: 1px solid var(--gold-soft);
     background: transparent;
     color: var(--gold);
 }
@@ -164,8 +181,9 @@ textarea:focus {
     justify-content: space-between;
     gap: 24px;
     border-bottom: 1px solid var(--line);
-    padding: 28px 5vw;
+    padding: 30px 5vw;
     background: var(--paper);
+    box-shadow: 0 1px 0 rgba(43, 33, 28, .03);
 }
 
 .admin-header h1 {
@@ -191,7 +209,8 @@ textarea:focus {
 .admin-sidebar {
     min-height: calc(100vh - 130px);
     border-right: 1px solid var(--line);
-    padding: 38px 24px;
+    padding: 42px 24px;
+    background: #f1eee7;
 }
 
 .sidebar-label {
@@ -211,12 +230,15 @@ textarea:focus {
     color: var(--muted);
     text-align: left;
     text-transform: capitalize;
+    border-radius: var(--radius-sm);
+    transition: background .2s ease, color .2s ease, padding-left .2s ease;
 }
 
 .category-tab.active,
 .category-tab:hover {
     background: var(--forest);
     color: white;
+    padding-left: 18px;
 }
 
 .category-tab span {
@@ -236,7 +258,7 @@ textarea:focus {
 
 .sidebar-note strong {
     color: var(--espresso);
-    font-family: 'Playfair Display', serif;
+    font-family: 'DM Serif Display', serif;
     font-size: 32px;
     font-weight: 400;
 }
@@ -271,16 +293,24 @@ textarea:focus {
 .admin-property-card {
     overflow: hidden;
     border: 1px solid var(--line);
+    border-radius: var(--radius-md);
     background: var(--paper);
+    box-shadow: var(--shadow-sm);
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.admin-property-card:hover {
+    box-shadow: var(--shadow-lg);
+    transform: translateY(-3px);
 }
 
 .admin-property-image {
     position: relative;
-    height: 220px;
+    height: 230px;
     display: grid;
     overflow: hidden;
     place-items: center;
-    background: #e8dfd3;
+    background: var(--rose);
     color: var(--muted);
 }
 
@@ -294,7 +324,8 @@ textarea:focus {
     position: absolute;
     top: 14px;
     left: 14px;
-    padding: 7px 9px;
+    border-radius: 999px;
+    padding: 7px 11px;
     background: var(--paper);
     color: var(--espresso);
     font-size: 9px;
@@ -315,7 +346,7 @@ textarea:focus {
 }
 
 .property-topline strong {
-    font-family: 'Playfair Display', serif;
+    font-family: 'DM Serif Display', serif;
     font-size: 23px;
     font-weight: 400;
 }
@@ -352,6 +383,11 @@ textarea:focus {
     font-weight: 700;
     letter-spacing: .08em;
     text-transform: uppercase;
+    transition: color .2s ease;
+}
+
+.property-actions button:hover {
+    color: var(--forest);
 }
 
 .property-actions .danger {
@@ -370,7 +406,7 @@ textarea:focus {
 
 .empty-state strong {
     color: var(--espresso);
-    font-family: 'Playfair Display', serif;
+    font-family: 'DM Serif Display', serif;
     font-size: 28px;
     font-weight: 400;
 }
@@ -387,8 +423,10 @@ textarea:focus {
     align-items: center;
     gap: 20px;
     border: 1px solid var(--line);
+    border-radius: var(--radius-md);
     padding: 20px;
     background: var(--paper);
+    box-shadow: var(--shadow-sm);
 }
 
 .lead-card>div {
@@ -419,7 +457,7 @@ textarea:focus {
     display: grid;
     overflow: auto;
     padding: 30px;
-    background: #1c1612b8;
+    background: rgba(28, 22, 18, .66);
     place-items: center;
 }
 
@@ -427,8 +465,11 @@ textarea:focus {
     width: min(100%, 780px);
     max-height: calc(100vh - 60px);
     overflow: auto;
-    padding: 32px;
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: var(--radius-md);
+    padding: 36px;
     background: var(--paper);
+    box-shadow: var(--shadow-lg);
 }
 
 .modal-heading {
@@ -475,12 +516,29 @@ textarea:focus {
 
 .form-modal label input,
 .form-modal label select,
-.form-modal label textarea {
+.form-modal label textarea,
+.price-input-row input,
+.price-input-row select {
     margin-top: 1px;
     color: var(--espresso);
     font-size: 14px;
     letter-spacing: 0;
     text-transform: none;
+}
+
+.price-field {
+    display: grid;
+    gap: 6px;
+}
+
+.conditional-field[hidden] {
+    display: none;
+}
+
+.price-input-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 92px;
+    gap: 8px;
 }
 
 .form-modal small {
@@ -505,7 +563,7 @@ textarea:focus {
     gap: 10px;
     border: 1px solid var(--line);
     padding: 16px;
-    background: #fbf8f2;
+    background: #f8f7f3;
 }
 
 .amenity-option {
@@ -534,6 +592,8 @@ textarea:focus {
 .existing-images img {
     width: 76px;
     height: 58px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
     object-fit: cover;
 }
 

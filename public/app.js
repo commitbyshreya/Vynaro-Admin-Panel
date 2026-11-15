@@ -7,7 +7,16 @@ let editingId = null;
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[character]));
 const imageUrl = (value) => value?.startsWith("http") ? value : value || "";
+function getPriceFields(value = "") {
+    const match = String(value).match(/₹?\s*(\d+(?:\.\d+)?)\s*(K|Thousand|Lac|Lakhs?|Cr|Crores?)?/i);
+    const unit = match?.[2]?.toLowerCase();
+    return {
+        amount: match?.[1] || "",
+        unit: unit === "k" || unit === "thousand" ? "thousand" : unit?.startsWith("lac") || unit?.startsWith("lakh") ? "lakhs" : "cr",
+    };
+}
 const bhkOptions = ["1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK"];
+const listingTypeOptions = ["For Sale", "Under Construction", "Ready to Move", "New Launch", "Resale"];
 const furnishingOptions = ["Unfurnished", "Semi-furnished", "Furnished", "Fully furnished", "Bare shell"];
 const amenityOptions = ["Covered parking", "2-wheeler parking", "Power backup", "24x7 security", "CCTV surveillance", "Lift access", "High-speed elevators", "Swimming pool", "Gymnasium", "Clubhouse", "Children's play area", "Landscaped garden", "Jogging track", "24x7 concierge", "Visitor parking", "Intercom", "Fire safety", "Central air conditioning", "Private terrace", "Sea view"];
 
@@ -114,8 +123,10 @@ function renderPropertyCard(property) {
 
 function openForm(property = null) {
     editingId = property?._id || null;
+    const priceFields = getPriceFields(property?.price);
+    const listingType = listingTypeOptions.includes(property?.type) ? property.type : "For Sale";
     const modalRoot = document.querySelector("#modal-root");
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="form-modal"><div class="modal-heading"><div><p class="kicker">${property ? "Edit listing" : "New listing"}</p><h2>${property ? escapeHtml(property.name) : "Add a property"}</h2></div><button id="close-modal" class="close-button">×</button></div><form id="property-form" class="property-form" enctype="multipart/form-data"><div class="form-grid"><label>Collection<select name="category" required>${["buy", "projects", "commercial", "luxury"].map((item) => `<option value="${item}" ${property?.category === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Listing type<input name="type" value="${escapeHtml(property?.type || "For Sale")}" required /></label><label>Property name<input name="name" value="${escapeHtml(property?.name || "")}" required /></label><label>Location<input name="location" value="${escapeHtml(property?.location || "")}" required /></label><label>Price<input name="price" value="${escapeHtml(property?.price || "")}" placeholder="₹4.70 Cr" required /></label><label>Listing details<input name="meta" value="${escapeHtml(property?.meta || "")}" placeholder="3 BHK · 1,080 sq.ft. · Semi-furnished" required /></label></div><label>Description<textarea name="description" rows="3" placeholder="Optional short description">${escapeHtml(property?.description || "")}</textarea></label><label>Amenities<textarea name="amenities" rows="3" placeholder="Parking, Security, Lift access">${escapeHtml(property?.amenities?.join(", ") || "")}</textarea></label><label>Property images<input name="images" type="file" accept="image/*" multiple /><small>Images are compressed automatically; 3.5 MB total upload limit.</small></label>${property?.images?.length ? `<div class="existing-images">${property.images.map((image) => `<img src="${escapeHtml(imageUrl(image))}" alt="" />`).join("")}</div><input type="hidden" name="existingImages" value='${escapeHtml(JSON.stringify(property.images))}' />` : ""}<div class="form-options"><label class="check-label"><input name="featured" type="checkbox" ${property?.featured ? "checked" : ""} /> Featured listing</label><label class="check-label"><input name="published" type="checkbox" ${property?.published !== false ? "checked" : ""} /> Published</label></div><div class="modal-actions"><button type="button" class="ghost-button" id="cancel-modal">Cancel</button><button class="primary-button" type="submit">${property ? "Save changes" : "Publish listing"} <span>↗</span></button></div><p id="form-error" class="form-error"></p></form></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="form-modal"><div class="modal-heading"><div><p class="kicker">${property ? "Edit listing" : "New listing"}</p><h2>${property ? escapeHtml(property.name) : "Add a property"}</h2></div><button id="close-modal" class="close-button">×</button></div><form id="property-form" class="property-form" enctype="multipart/form-data"><div class="form-grid"><label>Collection<select name="category" required>${["buy", "projects", "commercial", "luxury"].map((item) => `<option value="${item}" ${property?.category === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Listing type<select name="type" required>${listingTypeOptions.map((item) => `<option value="${item}" ${listingType === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Property name<input name="name" value="${escapeHtml(property?.name || "")}" required /></label><label>Location<input name="location" value="${escapeHtml(property?.location || "")}" required /></label><div class="price-field"><span class="field-label">Price (₹)</span><div class="price-input-row"><input name="price" type="number" min="0" step="any" value="${escapeHtml(priceFields.amount)}" placeholder="50" required /><select name="priceUnit" required><option value="thousand" ${priceFields.unit === "thousand" ? "selected" : ""}>K</option><option value="lakhs" ${priceFields.unit === "lakhs" ? "selected" : ""}>Lac</option><option value="cr" ${priceFields.unit === "cr" ? "selected" : ""}>Cr</option></select></div></div><div id="possession-field" class="conditional-field"><label>Possession year<select name="possessionYear"><option value="">Select year</option>${Array.from({ length: 11 }, (_, index) => new Date().getFullYear() + index).map((year) => `<option value="${year}" ${Number(property?.possessionYear) === year ? "selected" : ""}>${year}</option>`).join("")}</select></label></div><label>Listing details<input name="meta" value="${escapeHtml(property?.meta || "")}" placeholder="3 BHK · 1,080 sq.ft. · Semi-furnished" required /></label></div><label>Description<textarea name="description" rows="3" placeholder="Optional short description">${escapeHtml(property?.description || "")}</textarea></label><label>Amenities<textarea name="amenities" rows="3" placeholder="Parking, Security, Lift access">${escapeHtml(property?.amenities?.join(", ") || "")}</textarea></label><label>Property images<input name="images" type="file" accept="image/*" multiple /><small>Images are compressed automatically; 3.5 MB total upload limit.</small></label>${property?.images?.length ? `<div class="existing-images">${property.images.map((image) => `<img src="${escapeHtml(imageUrl(image))}" alt="" />`).join("")}</div><input type="hidden" name="existingImages" value='${escapeHtml(JSON.stringify(property.images))}' />` : ""}<div class="form-options"><label class="check-label"><input name="featured" type="checkbox" ${property?.featured ? "checked" : ""} /> Featured listing</label><label class="check-label"><input name="published" type="checkbox" ${property?.published !== false ? "checked" : ""} /> Published</label></div><div class="modal-actions"><button type="button" class="ghost-button" id="cancel-modal">Cancel</button><button class="primary-button" type="submit">${property ? "Save changes" : "Publish listing"} <span>↗</span></button></div><p id="form-error" class="form-error"></p></form></section></div>`;
     const legacyDetails = getLegacyDetails(property);
     const detailsLabel = [...document.querySelectorAll("#property-form label")].find((label) => label.textContent.includes("Listing details"));
     if (detailsLabel) {
@@ -126,12 +137,16 @@ function openForm(property = null) {
         const selectedAmenities = new Set(property?.amenities || []);
         amenitiesLabel.innerHTML = `<span class="field-label">Amenities</span><div class="amenity-options">${amenityOptions.map((amenity) => `<label class="amenity-option"><input type="checkbox" name="amenities" value="${escapeHtml(amenity)}" ${selectedAmenities.has(amenity) ? "checked" : ""} />${escapeHtml(amenity)}</label>`).join("")}</div>`;
     }
-    const priceInput = document.querySelector("#property-form input[name=price]");
-    if (priceInput) {
-        priceInput.placeholder = "4.7 Cr or 45 Lac";
-        const priceLabel = priceInput.closest("label");
-        if (priceLabel?.firstChild) priceLabel.firstChild.textContent = "Price (₹)";
-    }
+    const typeSelect = document.querySelector("#property-form select[name=type]");
+    const possessionField = document.querySelector("#possession-field");
+    const updatePossessionField = () => {
+        const visible = typeSelect.value === "Under Construction";
+        possessionField.hidden = !visible;
+        possessionField.querySelector("select").required = visible;
+        if (!visible) possessionField.querySelector("select").value = "";
+    };
+    typeSelect.addEventListener("change", updatePossessionField);
+    updatePossessionField();
     document.querySelector("#close-modal").addEventListener("click", closeForm);
     document.querySelector("#cancel-modal").addEventListener("click", closeForm);
     document.querySelector("#property-form").addEventListener("submit", submitProperty);

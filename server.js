@@ -23,6 +23,7 @@ const propertySchema = new mongoose.Schema({
     location: { type: String, required: true, trim: true },
     price: { type: String, required: true, trim: true },
     type: { type: String, required: true, trim: true },
+    possessionYear: { type: Number, default: null },
     meta: { type: String, required: true, trim: true },
     bhk: { type: String, default: "" },
     area: { type: String, default: "" },
@@ -108,28 +109,33 @@ function parseBoolean(value, fallback = false) {
     return value === true || value === "true" || value === "on";
 }
 
-function normalizePrice(value) {
-    const input = String(value || "").trim().replace(/^₹\s*/, "").replace(/,/g, "");
-    const match = input.match(/^(\d+(?:\.\d+)?)\s*(cr|crore|crores|lac|lakh|lakhs)?$/i);
-    if (!match) return input ? `₹${input}` : "";
-    const amount = match[1];
-    const unit = match[2]?.toLowerCase();
-    if (unit && ["cr", "crore", "crores"].includes(unit)) return `₹${amount} Cr`;
-    if (unit) return `₹${amount} Lac`;
-    return `₹${amount}`;
+function normalizePrice(value, priceUnit) {
+    const amount = String(value || "").trim();
+    if (!/^\d+(?:\.\d+)?$/.test(amount)) {
+        throw new Error("Price amount must be a number.");
+    }
+
+    const units = { thousand: "K", lakhs: "Lac", cr: "Cr" };
+    if (!units[priceUnit]) throw new Error("Select a valid price unit.");
+    return `₹${amount} ${units[priceUnit]}`;
 }
 
 function getPayload(request, existing = {}) {
     const bhk = request.body.bhk || existing.bhk || "";
     const area = request.body.area || existing.area || "";
     const furnishing = request.body.furnishing || existing.furnishing || "";
-    const meta = [bhk, area ? `${area} sq.ft.` : "", furnishing].filter(Boolean).join(" · ") || request.body.meta || existing.meta || "Details available on request";
+    const type = request.body.type || existing.type || "For Sale";
+    const possessionYear = type === "Under Construction"
+        ? Number(request.body.possessionYear || existing.possessionYear || 0) || null
+        : null;
+    const meta = [bhk, area ? `${area} sq.ft.` : "", furnishing, possessionYear ? `Possession ${possessionYear}` : ""].filter(Boolean).join(" · ") || request.body.meta || existing.meta || "Details available on request";
     return {
         category: request.body.category,
         name: request.body.name,
         location: request.body.location,
-        price: normalizePrice(request.body.price),
-        type: request.body.type,
+        price: normalizePrice(request.body.price, request.body.priceUnit),
+        type,
+        possessionYear,
         meta,
         bhk,
         area,
