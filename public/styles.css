@@ -284,6 +284,28 @@ textarea:focus {
     max-width: 300px;
 }
 
+.listing-filters {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+}
+
+.listing-filters label {
+    min-width: 170px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.listing-filters select {
+    margin-top: 6px;
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
 .admin-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -367,6 +389,14 @@ textarea:focus {
     margin: 0;
     color: var(--muted);
     line-height: 1.5;
+}
+
+.admin-property-body .property-poster {
+    min-height: 0;
+    margin-top: 9px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
 }
 
 .property-actions {
@@ -566,6 +596,81 @@ textarea:focus {
     background: #f8f7f3;
 }
 
+.amenity-picker,
+.amenity-create-form {
+    display: grid;
+    gap: 10px;
+}
+
+.amenity-create-form {
+    max-width: 700px;
+    margin-bottom: 28px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 20px;
+    background: var(--paper);
+}
+
+.amenity-create-form label {
+    color: var(--espresso);
+    font-weight: 700;
+}
+
+.amenity-create-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+}
+
+.amenity-create-form .form-error {
+    margin: 0;
+}
+
+.amenity-list {
+    display: grid;
+    gap: 10px;
+    max-width: 700px;
+}
+
+.amenity-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    background: var(--paper);
+}
+
+.amenity-row .property-actions {
+    margin: 0;
+    border: 0;
+    padding: 0;
+}
+
+.amenity-edit-form {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+}
+
+.amenity-edit-form input {
+    margin: 0 !important;
+}
+
+.property-action-button {
+    border: 0;
+    padding: 8px;
+    background: transparent;
+    color: var(--gold);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
 .amenity-option {
     display: flex !important;
     align-items: center;
@@ -615,6 +720,87 @@ textarea:focus {
     justify-content: flex-end;
     border-top: 1px solid var(--line);
     padding-top: 20px;
+}
+
+.agent-create-form {
+    display: grid;
+    gap: 16px;
+    max-width: 900px;
+    margin-bottom: 28px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 22px;
+    background: var(--paper);
+}
+
+.agent-create-form h3 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.agent-form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.agent-create-form label {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.agent-create-form input {
+    margin-top: 6px;
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.agent-create-form .muted {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.agent-form-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.agent-list {
+    display: grid;
+    gap: 10px;
+    max-width: 900px;
+}
+
+.agent-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 1fr) minmax(200px, 1.4fr) auto;
+    align-items: center;
+    gap: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    background: var(--paper);
+}
+
+.agent-row > div {
+    display: grid;
+    gap: 5px;
+}
+
+.agent-row small {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.agent-row code {
+    overflow-wrap: anywhere;
+    color: var(--espresso);
+    font-size: 12px;
 }
 
 @media (max-width:1000px) {
@@ -674,6 +860,18 @@ textarea:focus {
         grid-template-columns: 1fr 1fr;
     }
 
+    .amenity-create-row {
+        grid-template-columns: 1fr;
+    }
+
+    .amenity-edit-form {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .amenity-edit-form input {
+        grid-column: 1 / -1;
+    }
+
     .lead-card {
         grid-template-columns: 1fr;
         gap: 10px;
@@ -681,6 +879,23 @@ textarea:focus {
 
     .listing-toolbar input {
         max-width: none;
+    }
+
+    .listing-filters,
+    .agent-form-grid {
+        display: grid;
+        width: 100%;
+        grid-template-columns: 1fr;
+        align-items: stretch;
+    }
+
+    .agent-row {
+        grid-template-columns: 1fr auto;
+    }
+
+    .agent-row code {
+        grid-column: 1 / -1;
+        grid-row: 2;
     }
 
     .form-modal {

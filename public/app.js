@@ -3,7 +3,12 @@ const storedKey = sessionStorage.getItem("vynaro-admin-key") || "";
 let adminKey = storedKey;
 let properties = [];
 let leads = [];
+let amenities = [];
+let agents = [];
 let editingId = null;
+let editingAmenityId = null;
+let editingAgentId = null;
+let currentUser = { role: "admin", name: "Admin" };
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[character]));
 const imageUrl = (value) => value?.startsWith("http") ? value : value || "";
@@ -18,7 +23,6 @@ function getPriceFields(value = "") {
 const bhkOptions = ["1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK"];
 const listingTypeOptions = ["For Sale", "Under Construction", "Ready to Move", "New Launch", "Resale"];
 const furnishingOptions = ["Unfurnished", "Semi-furnished", "Furnished", "Fully furnished", "Bare shell"];
-const amenityOptions = ["Covered parking", "2-wheeler parking", "Power backup", "24x7 security", "CCTV surveillance", "Lift access", "High-speed elevators", "Swimming pool", "Gymnasium", "Clubhouse", "Children's play area", "Landscaped garden", "Jogging track", "24x7 concierge", "Visitor parking", "Intercom", "Fire safety", "Central air conditioning", "Private terrace", "Sea view"];
 
 function getLegacyDetails(property) {
     const parts = String(property?.meta || "").split("·").map((part) => part.trim());
@@ -29,20 +33,23 @@ function renderLogin(error = "") {
     app.innerHTML = `
     <main class="auth-shell">
       <section class="auth-card">
-        <p class="kicker">Vynaro Prime / Admin</p>
+        <p class="kicker">Vynaro Prime / Secure login</p>
         <h1>Manage the collection.</h1>
-        <p class="muted">Add, update and publish property listings across every storefront category.</p>
+        <p class="muted">Sign in to manage property listings and amenities.</p>
         <form id="login-form" class="stack-form">
-          <label>Admin key<input id="admin-key" type="password" autocomplete="current-password" required autofocus /></label>
+          <label>Account type<select id="account-type"><option value="admin">Admin</option><option value="agent">Agent</option></select></label>
+          <label>Login key<input id="admin-key" type="password" autocomplete="current-password" required autofocus /></label>
           <button class="primary-button" type="submit">Open dashboard <span>↗</span></button>
           ${error ? `<p class="form-error">${escapeHtml(error)}</p>` : ""}
         </form>
       </section>
     </main>`;
+    document.querySelector("#account-type").value = sessionStorage.getItem("vynaro-account-type") || "admin";
     document.querySelector("#login-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         adminKey = document.querySelector("#admin-key").value;
         sessionStorage.setItem("vynaro-admin-key", adminKey);
+        sessionStorage.setItem("vynaro-account-type", document.querySelector("#account-type").value);
         await loadDashboard();
     });
 }
@@ -62,20 +69,21 @@ async function api(path, options = {}) {
 
 function renderDashboard(initialCategory = "all") {
     const categories = ["all", "buy", "projects", "commercial", "luxury"];
+    const isAdmin = currentUser.role === "admin";
     app.innerHTML = `
     <main class="admin-shell">
       <header class="admin-header">
-        <div><p class="kicker">Vynaro Prime / Admin</p><h1>Property collection</h1></div>
+        <div><p class="kicker">Vynaro Prime / ${escapeHtml(currentUser.role)}${isAdmin ? "" : ` · ${escapeHtml(currentUser.name)}`}</p><h1>Property collection</h1></div>
         <div class="header-actions"><button class="ghost-button" id="new-property">+ Add listing</button><button class="text-button" id="logout">Log out</button></div>
       </header>
       <section class="admin-layout">
         <aside class="admin-sidebar">
           <p class="sidebar-label">Collections</p>
-          <nav id="category-tabs">${categories.map((category) => `<button class="category-tab ${category === initialCategory ? "active" : ""}" data-category="${category}">${category === "all" ? "All listings" : category}</button>`).join("")}<button class="category-tab" id="leads-tab">Advisor leads <span>${leads.length}</span></button></nav>
-          <div class="sidebar-note"><strong>${properties.length}</strong><span>total listings</span></div>
+          <nav id="category-tabs">${categories.map((category) => `<button class="category-tab ${category === initialCategory ? "active" : ""}" data-category="${category}">${category === "all" ? "All listings" : category}</button>`).join("")}<button class="category-tab" id="amenities-tab">Amenities</button>${isAdmin ? `<button class="category-tab" id="leads-tab">Advisor leads <span>${leads.length}</span></button><button class="category-tab" id="agents-tab">Agents <span>${agents.length}</span></button>` : ""}</nav>
+          <div class="sidebar-note"><strong>${properties.length}</strong><span>${isAdmin ? "total listings" : "your listings"}</span></div>
         </aside>
         <section class="listing-area">
-          <div class="listing-toolbar"><div><p class="kicker">Live inventory</p><h2 id="listing-title">All listings</h2></div><input id="listing-search" placeholder="Search by name or location" /></div>
+          <div class="listing-toolbar"><div><p class="kicker">Live inventory</p><h2 id="listing-title">All listings</h2></div><div class="listing-filters">${isAdmin ? `<label>Posted by<select id="creator-filter"><option value="all">Everyone</option><option value="admin">Admin</option>${agents.map((agent) => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.name)}${agent.managed ? "" : " (legacy)"}</option>`).join("")}</select></label>` : ""}<input id="listing-search" placeholder="Search by name or location" /></div></div>
           <div id="listing-grid" class="admin-grid"></div>
         </section>
       </section>
@@ -85,29 +93,101 @@ function renderDashboard(initialCategory = "all") {
     let activeCategory = initialCategory;
     const drawListings = () => {
         const query = document.querySelector("#listing-search").value.toLowerCase();
-        const filtered = properties.filter((property) => (activeCategory === "all" || property.category === activeCategory) && `${property.name} ${property.location}`.toLowerCase().includes(query));
+        const creatorId = isAdmin ? document.querySelector("#creator-filter").value : "all";
+        const filtered = properties.filter((property) =>
+            (activeCategory === "all" || property.category === activeCategory)
+            && (creatorId === "all" || property.postedById === creatorId)
+            && `${property.name} ${property.location}`.toLowerCase().includes(query));
         document.querySelector("#listing-title").textContent = activeCategory === "all" ? "All listings" : `${activeCategory} listings`;
         document.querySelector("#listing-grid").innerHTML = filtered.length ? filtered.map(renderPropertyCard).join("") : `<div class="empty-state"><strong>No listings found</strong><span>Add a property or change your filter.</span></div>`;
         document.querySelectorAll("[data-edit]").forEach((button) => button.addEventListener("click", () => openForm(properties.find((item) => item._id === button.dataset.edit))));
-        document.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", () => deleteProperty(button.dataset.delete)));
+        if (isAdmin) {
+            document.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", () => deleteProperty(button.dataset.delete)));
+        }
     };
 
-    document.querySelectorAll(".category-tab").forEach((button) => button.addEventListener("click", () => {
-        if (window.location.hash === "#leads") {
-            window.history.replaceState(null, "", window.location.pathname);
-            renderDashboard(button.dataset.category || "all");
-            return;
-        }
-        activeCategory = button.dataset.category;
-        document.querySelectorAll(".category-tab").forEach((item) => item.classList.toggle("active", item === button));
-        drawListings();
+    document.querySelectorAll(".category-tab[data-category]").forEach((button) => button.addEventListener("click", () => {
+        if (window.location.hash === "#leads") window.history.replaceState(null, "", window.location.pathname);
+        renderDashboard(button.dataset.category || "all");
     }));
+    document.querySelector("#amenities-tab").addEventListener("click", () => {
+        if (window.location.hash === "#leads") window.history.replaceState(null, "", window.location.pathname);
+        document.querySelectorAll(".category-tab").forEach((item) => item.classList.toggle("active", item.id === "amenities-tab"));
+        renderAmenities();
+    });
     document.querySelector("#listing-search").addEventListener("input", drawListings);
+    document.querySelector("#creator-filter")?.addEventListener("change", drawListings);
     document.querySelector("#new-property").addEventListener("click", () => openForm());
-    document.querySelector("#leads-tab").addEventListener("click", () => { window.location.hash = "leads"; renderLeads(); });
-    document.querySelector("#logout").addEventListener("click", () => { sessionStorage.removeItem("vynaro-admin-key"); adminKey = ""; renderLogin(); });
+    document.querySelector("#leads-tab")?.addEventListener("click", () => { window.location.hash = "leads"; renderLeads(); });
+    document.querySelector("#agents-tab")?.addEventListener("click", renderAgents);
+    document.querySelector("#logout").addEventListener("click", () => {
+        sessionStorage.removeItem("vynaro-admin-key");
+        sessionStorage.removeItem("vynaro-account-type");
+        adminKey = "";
+        renderLogin();
+    });
     drawListings();
-    if (window.location.hash === "#leads") renderLeads();
+    if (isAdmin && window.location.hash === "#leads") renderLeads();
+}
+
+function renderAmenities() {
+    const isAdmin = currentUser.role === "admin";
+    const listingArea = document.querySelector(".listing-area");
+    listingArea.innerHTML = `
+      <div class="listing-toolbar"><div><p class="kicker">Property features</p><h2>Amenities</h2></div></div>
+      <form id="amenity-form" class="amenity-create-form">
+        <label for="amenity-name">Add an amenity</label>
+        <div class="amenity-create-row"><input id="amenity-name" name="name" placeholder="e.g. Covered parking" required /><button class="primary-button" type="submit">Add amenity</button></div>
+        <p id="amenity-error" class="form-error"></p>
+      </form>
+      <div class="amenity-list">${amenities.length ? amenities.map((amenity) => `
+        <article class="amenity-row">
+          ${isAdmin && editingAmenityId === amenity._id
+        ? `<form class="amenity-edit-form" data-amenity-id="${amenity._id}"><input name="name" value="${escapeHtml(amenity.name)}" required /><button class="property-action-button" type="submit">Save</button><button class="property-action-button" type="button" data-cancel-amenity>Cancel</button></form>`
+        : `<strong>${escapeHtml(amenity.name)}</strong>${isAdmin ? `<div class="property-actions"><button type="button" data-edit-amenity="${amenity._id}">Edit</button><button type="button" data-delete-amenity="${amenity._id}" class="danger">Delete</button></div>` : ""}`}
+        </article>`).join("") : `<div class="empty-state"><strong>No amenities yet</strong><span>Add amenity names here to make them available on property listings.</span></div>`}</div>`;
+
+    document.querySelector("#amenity-form").addEventListener("submit", saveAmenity);
+    document.querySelectorAll(".amenity-edit-form").forEach((form) => form.addEventListener("submit", saveAmenity));
+    document.querySelectorAll("[data-edit-amenity]").forEach((button) => button.addEventListener("click", () => {
+        editingAmenityId = button.dataset.editAmenity;
+        renderAmenities();
+    }));
+    document.querySelectorAll("[data-cancel-amenity]").forEach((button) => button.addEventListener("click", () => {
+        editingAmenityId = null;
+        renderAmenities();
+    }));
+    document.querySelectorAll("[data-delete-amenity]").forEach((button) => button.addEventListener("click", () => deleteAmenity(button.dataset.deleteAmenity)));
+}
+
+async function saveAmenity(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const id = form.dataset.amenityId;
+    const name = String(new FormData(form).get("name") || "").trim();
+    try {
+        await api(id ? `/api/amenities/${id}` : "/api/amenities", {
+            method: id ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+        });
+        editingAmenityId = null;
+        amenities = await api("/api/amenities");
+        renderAmenities();
+    } catch (error) {
+        document.querySelector("#amenity-error").textContent = error.message;
+    }
+}
+
+async function deleteAmenity(id) {
+    if (!window.confirm("Delete this amenity from the available property options? Existing listings will keep their saved name.")) return;
+    try {
+        await api(`/api/amenities/${id}`, { method: "DELETE" });
+        amenities = await api("/api/amenities");
+        renderAmenities();
+    } catch (error) {
+        window.alert(error.message);
+    }
 }
 
 function renderLeads() {
@@ -118,32 +198,115 @@ function renderLeads() {
 
 function renderPropertyCard(property) {
     const image = imageUrl(property.images?.[0]);
-    return `<article class="admin-property-card"><div class="admin-property-image">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(property.name)}" />` : `<span>No image</span>`}<span class="status-pill">${escapeHtml(property.category)}</span></div><div class="admin-property-body"><div class="property-topline"><strong>${escapeHtml(property.price)}</strong><span>${property.published ? "Published" : "Draft"}</span></div><h3>${escapeHtml(property.name)}</h3><p>${escapeHtml(property.location)} · ${escapeHtml(property.meta)}</p><div class="property-actions"><button data-edit="${property._id}">Edit</button><button data-delete="${property._id}" class="danger">Delete</button></div></div></article>`;
+    return `<article class="admin-property-card"><div class="admin-property-image">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(property.name)}" />` : `<span>No image</span>`}<span class="status-pill">${escapeHtml(property.category)}</span></div><div class="admin-property-body"><div class="property-topline"><strong>${escapeHtml(property.price)}</strong><span>${property.published ? "Published" : "Draft"}</span></div><h3>${escapeHtml(property.name)}</h3><p>${escapeHtml(property.location)} · ${escapeHtml(property.meta)}</p>${currentUser.role === "admin" ? `<p class="property-poster">Posted by ${escapeHtml(property.postedBy || "Admin")}</p>` : ""}<div class="property-actions"><button data-edit="${property._id}">Edit</button>${currentUser.role === "admin" ? `<button data-delete="${property._id}" class="danger">Delete</button>` : ""}</div></div></article>`;
+}
+
+function renderAgents() {
+    const listingArea = document.querySelector(".listing-area");
+    document.querySelectorAll(".category-tab").forEach((item) => item.classList.toggle("active", item.id === "agents-tab"));
+    listingArea.innerHTML = `
+      <div class="listing-toolbar"><div><p class="kicker">Access management</p><h2>Agents</h2></div></div>
+      <form id="agent-form" class="agent-create-form">
+        <h3 id="agent-form-title">Add an agent</h3>
+        <div class="agent-form-grid">
+          <label>Agent ID (optional)<input name="id" placeholder="Auto-generated; keep an existing ID when importing" /></label>
+          <label>Agent name<input name="name" maxlength="100" required /></label>
+          <label>Login key<input name="key" type="text" minlength="12" maxlength="256" autocomplete="off" required /></label>
+        </div>
+        <p class="muted">Keys are encrypted in the database and visible only to admins. Leave Agent ID blank to generate one automatically.</p>
+        <div class="agent-form-actions"><button class="primary-button" type="submit" id="save-agent">Create agent</button><button class="ghost-button" type="button" id="cancel-agent-edit" hidden>Cancel edit</button></div>
+        <p id="agent-error" class="form-error"></p>
+      </form>
+      <div class="agent-list">${agents.length ? agents.map((agent) => `
+        <article class="agent-row">
+          <div><strong>${escapeHtml(agent.name)}</strong><small>ID: ${escapeHtml(agent.id)}${agent.managed ? "" : " · Environment configured"}</small></div>
+          <code>${escapeHtml(agent.key)}</code>
+          ${agent.managed
+        ? `<button type="button" class="property-action-button" data-edit-agent="${escapeHtml(agent.id)}">Edit</button>`
+        : `<button type="button" class="property-action-button" data-import-agent="${escapeHtml(agent.id)}">Import to database</button>`}
+        </article>`).join("") : `<div class="empty-state"><strong>No agents added</strong><span>Create an agent account to give them a separate login.</span></div>`}</div>`;
+
+    const form = document.querySelector("#agent-form");
+    form.addEventListener("submit", saveAgent);
+    document.querySelector("#cancel-agent-edit").addEventListener("click", () => {
+        editingAgentId = null;
+        renderAgents();
+    });
+    document.querySelectorAll("[data-edit-agent]").forEach((button) => button.addEventListener("click", () => {
+        fillAgentForm(agents.find((agent) => agent.id === button.dataset.editAgent));
+    }));
+    document.querySelectorAll("[data-import-agent]").forEach((button) => button.addEventListener("click", () => {
+        fillAgentForm(agents.find((agent) => agent.id === button.dataset.importAgent));
+    }));
+}
+
+function fillAgentForm(agent) {
+    const form = document.querySelector("#agent-form");
+    editingAgentId = agent.managed ? agent.id : null;
+    form.elements.id.value = agent.id;
+    form.elements.id.disabled = Boolean(agent.managed);
+    form.elements.name.value = agent.name;
+    form.elements.key.value = agent.key;
+    document.querySelector("#agent-form-title").textContent = agent.managed ? "Edit agent" : "Import agent";
+    document.querySelector("#save-agent").textContent = agent.managed ? "Save changes" : "Import agent";
+    document.querySelector("#cancel-agent-edit").hidden = false;
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function saveAgent(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    try {
+        await api(editingAgentId ? `/api/agents/${encodeURIComponent(editingAgentId)}` : "/api/agents", {
+            method: editingAgentId ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                id: values.get("id"),
+                name: values.get("name"),
+                key: values.get("key"),
+            }),
+        });
+        editingAgentId = null;
+        agents = await api("/api/agents");
+        renderAgents();
+    } catch (error) {
+        document.querySelector("#agent-error").textContent = error.message;
+    }
 }
 
 function openForm(property = null) {
     editingId = property?._id || null;
     const priceFields = getPriceFields(property?.price);
     const listingType = listingTypeOptions.includes(property?.type) ? property.type : "For Sale";
+    const propertyAmenities = [...new Set([...amenities.map((amenity) => amenity.name), ...(property?.amenities || [])])];
     const modalRoot = document.querySelector("#modal-root");
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="form-modal"><div class="modal-heading"><div><p class="kicker">${property ? "Edit listing" : "New listing"}</p><h2>${property ? escapeHtml(property.name) : "Add a property"}</h2></div><button id="close-modal" class="close-button">×</button></div><form id="property-form" class="property-form" enctype="multipart/form-data"><div class="form-grid"><label>Collection<select name="category" required>${["buy", "projects", "commercial", "luxury"].map((item) => `<option value="${item}" ${property?.category === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Listing type<select name="type" required>${listingTypeOptions.map((item) => `<option value="${item}" ${listingType === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Property name<input name="name" value="${escapeHtml(property?.name || "")}" required /></label><label>Location<input name="location" value="${escapeHtml(property?.location || "")}" required /></label><div class="price-field"><span class="field-label">Price (₹)</span><div class="price-input-row"><input name="price" type="number" min="0" step="any" value="${escapeHtml(priceFields.amount)}" placeholder="50" required /><select name="priceUnit" required><option value="thousand" ${priceFields.unit === "thousand" ? "selected" : ""}>K</option><option value="lakhs" ${priceFields.unit === "lakhs" ? "selected" : ""}>Lac</option><option value="cr" ${priceFields.unit === "cr" ? "selected" : ""}>Cr</option></select></div></div><div id="possession-field" class="conditional-field"><label>Possession year<select name="possessionYear"><option value="">Select year</option>${Array.from({ length: 11 }, (_, index) => new Date().getFullYear() + index).map((year) => `<option value="${year}" ${Number(property?.possessionYear) === year ? "selected" : ""}>${year}</option>`).join("")}</select></label></div><label>Listing details<input name="meta" value="${escapeHtml(property?.meta || "")}" placeholder="3 BHK · 1,080 sq.ft. · Semi-furnished" required /></label></div><label>Description<textarea name="description" rows="3" placeholder="Optional short description">${escapeHtml(property?.description || "")}</textarea></label><label>Amenities<textarea name="amenities" rows="3" placeholder="Parking, Security, Lift access">${escapeHtml(property?.amenities?.join(", ") || "")}</textarea></label><label>Property images<input name="images" type="file" accept="image/*" multiple /><small>Images are compressed automatically; 3.5 MB total upload limit.</small></label>${property?.images?.length ? `<div class="existing-images">${property.images.map((image) => `<img src="${escapeHtml(imageUrl(image))}" alt="" />`).join("")}</div><input type="hidden" name="existingImages" value='${escapeHtml(JSON.stringify(property.images))}' />` : ""}<div class="form-options"><label class="check-label"><input name="featured" type="checkbox" ${property?.featured ? "checked" : ""} /> Featured listing</label><label class="check-label"><input name="published" type="checkbox" ${property?.published !== false ? "checked" : ""} /> Published</label></div><div class="modal-actions"><button type="button" class="ghost-button" id="cancel-modal">Cancel</button><button class="primary-button" type="submit">${property ? "Save changes" : "Publish listing"} <span>↗</span></button></div><p id="form-error" class="form-error"></p></form></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="form-modal"><div class="modal-heading"><div><p class="kicker">${property ? "Edit listing" : "New listing"}</p><h2>${property ? escapeHtml(property.name) : "Add a property"}</h2></div><button id="close-modal" class="close-button">×</button></div><form id="property-form" class="property-form" enctype="multipart/form-data"><div class="form-grid"><label>Collection<select name="category" required>${["buy", "projects", "commercial", "luxury"].map((item) => `<option value="${item}" ${property?.category === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Listing type<select name="type" required>${listingTypeOptions.map((item) => `<option value="${item}" ${listingType === item ? "selected" : ""}>${item}</option>`).join("")}</select></label><label>Property name<input name="name" value="${escapeHtml(property?.name || "")}" required /></label><label>Location<input name="location" value="${escapeHtml(property?.location || "")}" required /></label><div class="price-field"><span class="field-label">Price (₹)</span><div class="price-input-row"><input name="price" type="number" min="0" step="any" value="${escapeHtml(priceFields.amount)}" placeholder="50" required /><select name="priceUnit" required><option value="thousand" ${priceFields.unit === "thousand" ? "selected" : ""}>K</option><option value="lakhs" ${priceFields.unit === "lakhs" ? "selected" : ""}>Lac</option><option value="cr" ${priceFields.unit === "cr" ? "selected" : ""}>Cr</option></select></div></div><div id="possession-field" class="conditional-field"><label>Possession year<select name="possessionYear"><option value="">Select year</option>${Array.from({ length: 11 }, (_, index) => new Date().getFullYear() + index).map((year) => `<option value="${year}" ${Number(property?.possessionYear) === year ? "selected" : ""}>${year}</option>`).join("")}</select></label></div><label>Listing details<input name="meta" value="${escapeHtml(property?.meta || "")}" placeholder="3 BHK · 1,080 sq.ft. · Semi-furnished" required /></label></div><label>Description<textarea name="description" rows="3" placeholder="Optional short description">${escapeHtml(property?.description || "")}</textarea></label><div class="amenity-picker"><span class="field-label">Amenities</span>${propertyAmenities.length ? `<div class="amenity-options">${propertyAmenities.map((amenity) => `<label class="amenity-option"><input type="checkbox" name="amenities" value="${escapeHtml(amenity)}" ${(property?.amenities || []).includes(amenity) ? "checked" : ""} />${escapeHtml(amenity)}</label>`).join("")}</div>` : `<p class="muted">No amenities available yet. Add them from the Amenities collection.</p>`}</div><label>Property images<input name="images" type="file" accept="image/*" multiple /><small>Images are compressed automatically; 3.5 MB total upload limit.</small></label>${property?.images?.length ? `<div class="existing-images">${property.images.map((image) => `<img src="${escapeHtml(imageUrl(image))}" alt="" />`).join("")}</div><input type="hidden" name="existingImages" value='${escapeHtml(JSON.stringify(property.images))}' />` : ""}<div class="form-options"><label class="check-label"><input name="featured" type="checkbox" ${property?.featured ? "checked" : ""} /> Featured listing</label><label class="check-label"><input name="published" type="checkbox" ${property?.published !== false ? "checked" : ""} /> Published</label></div><div class="modal-actions"><button type="button" class="ghost-button" id="cancel-modal">Cancel</button><button class="primary-button" type="submit">${property ? "Save changes" : "Publish listing"} <span>↗</span></button></div><p id="form-error" class="form-error"></p></form></section></div>`;
     const legacyDetails = getLegacyDetails(property);
     const detailsLabel = [...document.querySelectorAll("#property-form label")].find((label) => label.textContent.includes("Listing details"));
     if (detailsLabel) {
-        detailsLabel.outerHTML = `<div class="structured-details"><label>Bedrooms / configuration<select name="bhk"><option value="">Select BHK</option>${bhkOptions.map((option) => `<option value="${option}" ${legacyDetails.bhk === option ? "selected" : ""}>${option}</option>`).join("")}</select></label><label>Built-up area (sq.ft.)<input name="area" inputmode="decimal" value="${escapeHtml(legacyDetails.area)}" placeholder="1080" /></label><label>Furnishing<select name="furnishing"><option value="">Select furnishing</option>${furnishingOptions.map((option) => `<option value="${option}" ${legacyDetails.furnishing === option ? "selected" : ""}>${option}</option>`).join("")}</select></label></div>`;
-    }
-    const amenitiesLabel = [...document.querySelectorAll("#property-form label")].find((label) => label.textContent.includes("Amenities"));
-    if (amenitiesLabel) {
-        const selectedAmenities = new Set(property?.amenities || []);
-        amenitiesLabel.innerHTML = `<span class="field-label">Amenities</span><div class="amenity-options">${amenityOptions.map((amenity) => `<label class="amenity-option"><input type="checkbox" name="amenities" value="${escapeHtml(amenity)}" ${selectedAmenities.has(amenity) ? "checked" : ""} />${escapeHtml(amenity)}</label>`).join("")}</div>`;
+        detailsLabel.outerHTML = `<div class="structured-details">
+          <label>Bedrooms / configuration<select name="bhk"><option value="">Select BHK</option>${bhkOptions.map((option) => `<option value="${option}" ${legacyDetails.bhk === option ? "selected" : ""}>${option}</option>`).join("")}</select></label>
+          <label>Built-up area (sq.ft.)<input name="area" inputmode="decimal" value="${escapeHtml(legacyDetails.area)}" placeholder="1080" /></label>
+          <label>Furnishing<select name="furnishing"><option value="">Select furnishing</option>${furnishingOptions.map((option) => `<option value="${option}" ${legacyDetails.furnishing === option ? "selected" : ""}>${option}</option>`).join("")}</select></label>
+          <label>Parking<input name="parking" type="number" min="0" step="1" inputmode="numeric" value="${escapeHtml(property?.parking ?? "")}" placeholder="1" /></label>
+          <label>Floor<input name="floor" type="number" min="0" step="1" inputmode="numeric" value="${escapeHtml(property?.floor ?? "")}" placeholder="2" /></label>
+        </div>`;
     }
     const typeSelect = document.querySelector("#property-form select[name=type]");
     const possessionField = document.querySelector("#possession-field");
+    const possessionSelect = possessionField.querySelector("select");
+    possessionSelect.name = "possessionSelection";
     const updatePossessionField = () => {
-        const visible = typeSelect.value === "Under Construction";
-        possessionField.hidden = !visible;
-        possessionField.querySelector("select").required = visible;
-        if (!visible) possessionField.querySelector("select").value = "";
+        const underConstruction = typeSelect.value === "Under Construction";
+        if (underConstruction) {
+            possessionSelect.innerHTML = `<option value="">Select year</option>${Array.from({ length: 11 }, (_, index) => new Date().getFullYear() + index).map((year) => `<option value="${year}">${year}</option>`).join("")}`;
+            possessionSelect.value = property?.possessionYear ? String(property.possessionYear) : "";
+        } else {
+            possessionSelect.innerHTML = `<option value="Ready to Move">Ready to Move</option>`;
+            possessionSelect.value = property?.possession || "Ready to Move";
+        }
+        possessionSelect.required = true;
     };
     typeSelect.addEventListener("change", updatePossessionField);
     updatePossessionField();
@@ -214,7 +377,16 @@ async function deleteProperty(id) {
 
 async function loadDashboard() {
     try {
-        [properties, leads] = await Promise.all([api("/api/properties"), api("/api/leads")]);
+        currentUser = await api("/api/session", {
+            headers: { "x-account-type": sessionStorage.getItem("vynaro-account-type") || "admin" },
+        });
+        [properties, amenities] = await Promise.all([api("/api/properties"), api("/api/amenities")]);
+        if (currentUser.role === "admin") {
+            [leads, agents] = await Promise.all([api("/api/leads"), api("/api/agents")]);
+        } else {
+            leads = [];
+            agents = [];
+        }
         renderDashboard();
     } catch (error) {
         renderLogin(error.message);
