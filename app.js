@@ -1,4 +1,5 @@
 import express from "express";
+import morgan from "morgan";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { environment } from "./config/environment.js";
@@ -8,6 +9,8 @@ import errorMiddleware from "./middleware/errorMiddleware.js";
 
 const app = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+app.use(morgan("dev"));
 
 app.use((request, response, next) => {
     response.header("Access-Control-Allow-Origin", environment.storefrontOrigin);

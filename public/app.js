@@ -38,16 +38,28 @@ function renderLogin(error = "") {
         <p class="muted">Sign in to manage property listings and amenities.</p>
         <form id="login-form" class="stack-form">
           <label>Account type<select id="account-type"><option value="admin">Admin</option><option value="agent">Agent</option></select></label>
-          <label>Login key<input id="admin-key" type="password" autocomplete="current-password" required autofocus /></label>
+          <label>Login key<div class="password-field"><input id="admin-key" type="password" autocomplete="current-password" required autofocus /><button id="toggle-login-key" class="password-toggle" type="button" aria-label="Show login key" aria-pressed="false" aria-controls="admin-key" title="Show login key"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg></button></div></label>
           <button class="primary-button" type="submit">Open dashboard <span>↗</span></button>
           ${error ? `<p class="form-error">${escapeHtml(error)}</p>` : ""}
         </form>
       </section>
     </main>`;
     document.querySelector("#account-type").value = sessionStorage.getItem("vynaro-account-type") || "admin";
+    const loginKeyInput = document.querySelector("#admin-key");
+    const toggleLoginKey = document.querySelector("#toggle-login-key");
+    toggleLoginKey.addEventListener("click", () => {
+        const showKey = loginKeyInput.type === "password";
+        loginKeyInput.type = showKey ? "text" : "password";
+        toggleLoginKey.setAttribute("aria-label", `${showKey ? "Hide" : "Show"} login key`);
+        toggleLoginKey.setAttribute("aria-pressed", String(showKey));
+        toggleLoginKey.title = `${showKey ? "Hide" : "Show"} login key`;
+        toggleLoginKey.innerHTML = showKey
+            ? `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 3 18 18"></path><path d="M10.6 6.2A10.8 10.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16.5 16.5 0 0 1-3.1 3.6M6.2 6.2C3.9 7.7 2.5 12 2.5 12s3.5 6 9.5 6c1 0 1.9-.2 2.7-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>`
+            : `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>`;
+    });
     document.querySelector("#login-form").addEventListener("submit", async (event) => {
         event.preventDefault();
-        adminKey = document.querySelector("#admin-key").value;
+        adminKey = loginKeyInput.value;
         sessionStorage.setItem("vynaro-admin-key", adminKey);
         sessionStorage.setItem("vynaro-account-type", document.querySelector("#account-type").value);
         await loadDashboard();
@@ -220,9 +232,9 @@ function renderAgents() {
       <div class="agent-list">${agents.length ? agents.map((agent) => `
         <article class="agent-row">
           <div><strong>${escapeHtml(agent.name)}</strong><small>ID: ${escapeHtml(agent.id)}${agent.managed ? "" : " · Environment configured"}</small></div>
-          <code>${escapeHtml(agent.key)}</code>
+          ${agent.keyUnavailable ? `<code class="agent-key-unavailable">Saved key unavailable. Set a new key to restore access.</code>` : `<code>${escapeHtml(agent.key)}</code>`}
           ${agent.managed
-        ? `<button type="button" class="property-action-button" data-edit-agent="${escapeHtml(agent.id)}">Edit</button>`
+        ? `<button type="button" class="property-action-button" data-edit-agent="${escapeHtml(agent.id)}">${agent.keyUnavailable ? "Reset key" : "Edit"}</button>`
         : `<button type="button" class="property-action-button" data-import-agent="${escapeHtml(agent.id)}">Import to database</button>`}
         </article>`).join("") : `<div class="empty-state"><strong>No agents added</strong><span>Create an agent account to give them a separate login.</span></div>`}</div>`;
 
@@ -248,7 +260,11 @@ function fillAgentForm(agent) {
     form.elements.name.value = agent.name;
     form.elements.key.value = agent.key;
     document.querySelector("#agent-form-title").textContent = agent.managed ? "Edit agent" : "Import agent";
-    document.querySelector("#save-agent").textContent = agent.managed ? "Save changes" : "Import agent";
+    if (agent.keyUnavailable) {
+        form.elements.key.value = "";
+        document.querySelector("#agent-form-title").textContent = "Reset agent login key";
+    }
+    document.querySelector("#save-agent").textContent = agent.keyUnavailable ? "Save new key" : agent.managed ? "Save changes" : "Import agent";
     document.querySelector("#cancel-agent-edit").hidden = false;
     form.scrollIntoView({ behavior: "smooth", block: "start" });
 }

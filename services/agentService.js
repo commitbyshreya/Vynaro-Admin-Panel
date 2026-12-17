@@ -4,11 +4,12 @@ import { environment } from "../config/environment.js";
 import AppError from "../utils/appError.js";
 
 let cachedCryptoKeys;
+const loggedUndecryptableAgentIds = new Set();
 
 function getCryptoKeys() {
     const secret = environment.agentKeyEncryptionSecret;
     if (!secret || secret.length < 32) {
-        throw new AppError(500, "AGENT_KEY_ENCRYPTION_SECRET must be set to at least 32 characters.");
+        throw new AppError(503, "Login is temporarily unavailable. Please contact the administrator.");
     }
 
     if (!cachedCryptoKeys) {
@@ -104,7 +105,24 @@ export async function listAgents() {
     const legacyAgents = getLegacyAgentAccounts()
         .filter((agent) => !databaseIds.has(agent.id))
         .map((agent) => ({ id: agent.id, name: agent.name, key: agent.key, managed: false }));
-    return [...databaseAgents.map((agent) => serializeAgent(agent, encryptionKey)), ...legacyAgents];
+    const managedAgents = databaseAgents.map((agent) => {
+        try {
+            return serializeAgent(agent, encryptionKey);
+        } catch (error) {
+            if (!loggedUndecryptableAgentIds.has(agent.id)) {
+                console.warn(`Saved login key for agent "${agent.id}" is unavailable. Restore the original encryption secret or reset this agent's key.`, error.message);
+                loggedUndecryptableAgentIds.add(agent.id);
+            }
+            return {
+                id: agent.id,
+                name: agent.name,
+                key: null,
+                managed: true,
+                keyUnavailable: true,
+            };
+        }
+    });
+    return [...managedAgents, ...legacyAgents];
 }
 
 export async function getAgentNamesById(ids) {

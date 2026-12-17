@@ -126,6 +126,45 @@ textarea:focus {
     color: white;
 }
 
+.password-field {
+    position: relative;
+}
+
+.password-field input {
+    padding-right: 48px;
+}
+
+.password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    padding: 6px;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: #ffffffb8;
+}
+
+.password-toggle:hover,
+.password-toggle:focus-visible {
+    color: white;
+}
+
+.password-toggle svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+}
+
 .primary-button,
 .ghost-button,
 .text-button {
@@ -801,6 +840,11 @@ textarea:focus {
     overflow-wrap: anywhere;
     color: var(--espresso);
     font-size: 12px;
+}
+
+.agent-row code.agent-key-unavailable {
+    color: var(--danger);
+    font-family: inherit;
 }
 
 @media (max-width:1000px) {
