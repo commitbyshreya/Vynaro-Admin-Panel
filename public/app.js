@@ -204,8 +204,42 @@ async function deleteAmenity(id) {
 
 function renderLeads() {
     const listingArea = document.querySelector(".listing-area");
-    listingArea.innerHTML = `<div class="listing-toolbar"><div><p class="kicker">Private client advisory</p><h2>Advisor leads</h2></div><button class="ghost-button" id="back-to-listings">Back to listings</button></div><div class="leads-list">${leads.length ? leads.map((lead) => `<article class="lead-card"><div><strong>${escapeHtml(lead.name)}</strong></div><a href="tel:${escapeHtml(lead.phone)}">${escapeHtml(lead.phone)}</a><p>${escapeHtml(lead.propertyName || "General enquiry")} · ${escapeHtml(lead.source || "advisor-popup")}</p><time>${new Date(lead.createdAt).toLocaleString()}</time></article>`).join("") : `<div class="empty-state"><strong>No advisor leads yet</strong><span>New callback requests will appear here.</span></div>`}</div>`;
+    listingArea.innerHTML = `<div class="listing-toolbar"><div><p class="kicker">Private client advisory</p><h2>Advisor leads</h2></div><div class="header-actions"><button class="ghost-button" id="export-leads" ${leads.length ? "" : "disabled"}>Export CSV</button><button class="ghost-button" id="back-to-listings">Back to listings</button></div></div><div class="leads-list">${leads.length ? leads.map((lead) => `<article class="lead-card"><div><strong>${escapeHtml(lead.name)}</strong></div><a href="tel:${escapeHtml(lead.phone)}">${escapeHtml(lead.phone)}</a><p>${escapeHtml(lead.propertyName || "General enquiry")} · ${escapeHtml(lead.source || "advisor-popup")}</p><time>${new Date(lead.createdAt).toLocaleString()}</time></article>`).join("") : `<div class="empty-state"><strong>No advisor leads yet</strong><span>New callback requests will appear here.</span></div>`}</div>`;
+    document.querySelector("#export-leads").addEventListener("click", exportLeadsCsv);
     document.querySelector("#back-to-listings").addEventListener("click", () => { window.history.replaceState(null, "", window.location.pathname); renderDashboard(); });
+}
+
+function csvCell(value) {
+    const text = String(value ?? "");
+    const safeText = /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
+    return `"${safeText.replace(/"/g, '""')}"`;
+}
+
+function exportLeadsCsv() {
+    const columns = ["Name", "Phone", "Property", "Source", "Status", "Date"];
+    const rows = leads.map((lead) => {
+        const createdAt = new Date(lead.createdAt);
+        const date = Number.isNaN(createdAt.getTime())
+            ? ""
+            : `${createdAt.getFullYear()}-${String(createdAt.getMonth() + 1).padStart(2, "0")}-${String(createdAt.getDate()).padStart(2, "0")}`;
+        return [
+            lead.name,
+            lead.phone,
+            lead.propertyName,
+            lead.source,
+            lead.status,
+            date,
+        ];
+    });
+    const csv = `\uFEFF${[columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `vynaro-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function renderPropertyCard(property) {
