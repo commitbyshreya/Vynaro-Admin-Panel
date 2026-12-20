@@ -26,7 +26,11 @@ The Express application is split by responsibility: `config/` owns environment a
 
 ## Listing fields
 
-The admin form supports category, listing type, and one Possession year dropdown that offers years for under-construction properties or Ready to Move for other listing types. It also supports numeric price amount with K (thousand), Lac (lakhs), or Cr unit, BHK, built-up area, furnishing, numeric parking spaces and floor, description, database-managed amenity checkboxes, up to 12 images, featured state, and published state. Manage amenity names from the Amenities collection in the admin sidebar; property records continue to store selected amenity names as strings. Listing types include For Sale, Under Construction, Ready to Move, New Launch, and Resale. Prices are normalized to a consistent `₹... K`, `₹... Lac`, or `₹... Cr` display format, and BHK, area, furnishing, possession year or status are combined into the storefront metadata line. Uploaded images are compressed in the browser, stored as binary data in MongoDB, and served through `/api/images/:propertyId/:index`. The upload request is limited to 3.5 MB to stay within Vercel's request limit.
+The admin form supports category, listing type, and one Possession year dropdown that offers years for under-construction properties or Ready to Move for other listing types. It also supports numeric price amount with K (thousand), Lac (lakhs), or Cr unit, BHK, built-up area, furnishing, numeric parking spaces and floor, description, database-managed amenity checkboxes, up to 12 images, featured state, and published state. JPEG, PNG, GIF, WebP, and AVIF images are accepted; images are compressed to JPEG in the browser before upload. Manage amenity names from the Amenities collection in the admin sidebar; property records continue to store selected amenity names as strings. Listing types include For Sale, Under Construction, Ready to Move, New Launch, and Resale. Prices are normalized to a consistent `₹... K`, `₹... Lac`, or `₹... Cr` display format, and BHK, area, furnishing, possession year or status are combined into the storefront metadata line. Uploaded images are stored as binary data in MongoDB and served through `/api/images/:propertyId/:index`. The upload request is limited to 3.5 MB to stay within Vercel's request limit.
+
+## Tests
+
+Run `npm test` to execute the Node.js built-in API and permissions tests. The suite uses mocked database methods and does not connect to MongoDB.
 
 ## Storefront integration
 

@@ -25,6 +25,9 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/api", databaseMiddleware, apiRoutes);
+app.use("/api", (_request, response) => {
+    response.status(404).json({ error: "API route not found." });
+});
 
 app.get("*", (_request, response) => {
     response.sendFile(path.join(__dirname, "public", "index.html"));

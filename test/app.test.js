@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { after, before, test } from "node:test";
+import mongoose from "mongoose";
+
+process.env.ADMIN_KEY = "qa-admin-key";
+process.env.AGENT_KEY_ENCRYPTION_SECRET = "qa-encryption-secret-that-is-at-least-32-characters";
+process.env.AGENT_KEYS_JSON = JSON.stringify([
+    { id: "qa-agent", name: "QA Agent", key: "qa-agent-login-key" },
+]);
+process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/vynaro-qa";
+
+const originalConnect = mongoose.connect;
+mongoose.connect = async () => mongoose;
+
+const [{ default: app }, { default: Property }, { default: Agent }, { default: Amenity }, { default: Lead }] = await Promise.all([
+    import("../app.js"),
+    import("../models/Property.js"),
+    import("../models/Agent.js"),
+    import("../models/Amenity.js"),
+    import("../models/Lead.js"),
+]);
+
+function query(result) {
+    return {
+        select() { return this; },
+        sort() { return this; },
+        lean: async () => result,
+    };
+}
+
+const properties = [
+    {
+        _id: "agent-property",
+        category: "buy",
+        name: "Agent listing",
+        location: "Pune",
+        price: "50 Lac",
+        type: "For Sale",
+        meta: "2 BHK",
+        images: [],
+        published: true,
+        createdBy: "qa-agent",
+        createdByName: "QA Agent",
+    },
+    {
+        _id: "admin-property",
+        category: "commercial",
+        name: "Admin listing",
+        location: "Mumbai",
+        price: "2 Cr",
+        type: "For Sale",
+        meta: "Office",
+        images: [],
+        published: true,
+        createdBy: "admin",
+    },
+];
+
+const originalModelMethods = {
+    propertyFind: Property.find,
+    propertyFindOne: Property.findOne,
+    propertyFindById: Property.findById,
+    propertyCreate: Property.create,
+    agentFind: Agent.find,
+    agentFindOne: Agent.findOne,
+    agentExists: Agent.exists,
+    amenityFind: Amenity.find,
+    amenityCreate: Amenity.create,
+    leadFind: Lead.find,
+};
+
+Property.find = (filter = {}) => query(properties.filter((property) =>
+    (filter.createdBy === undefined || property.createdBy === filter.createdBy)
+    && (filter.published === undefined || property.published === filter.published)));
+Property.findOne = async (filter = {}) => properties.find((property) =>
+    property._id === filter._id
+    && (filter.createdBy === undefined || property.createdBy === filter.createdBy)) || null;
+Property.findById = () => ({
+    select() { return this; },
+    then(resolve, reject) {
+        return Promise.resolve({
+            images: [{ data: Buffer.from("test image bytes"), contentType: "image/jpeg" }],
+        }).then(resolve, reject);
+    },
+});
+Property.create = async (data) => ({
+    toObject: () => ({ ...data, _id: "created-property" }),
+});
+Agent.find = () => query([]);
+Agent.findOne = () => query(null);
+Agent.exists = async () => null;
+Amenity.find = () => query([{ _id: "qa-amenity", name: "Covered parking" }]);
+Amenity.create = async ({ name }) => ({ _id: "created-amenity", name });
+Lead.find = () => query([]);
+
+let server;
+let origin;
+
+before(async () => {
+    server = app.listen(0);
+    await once(server, "listening");
+    origin = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    mongoose.connect = originalConnect;
+    Property.find = originalModelMethods.propertyFind;
+    Property.findOne = originalModelMethods.propertyFindOne;
+    Property.findById = originalModelMethods.propertyFindById;
+    Property.create = originalModelMethods.propertyCreate;
+    Agent.find = originalModelMethods.agentFind;
+    Agent.findOne = originalModelMethods.agentFindOne;
+    Agent.exists = originalModelMethods.agentExists;
+    Amenity.find = originalModelMethods.amenityFind;
+    Amenity.create = originalModelMethods.amenityCreate;
+    Lead.find = originalModelMethods.leadFind;
+});
+
+async function request(path, { key, accountType, ...options } = {}) {
+    const headers = new Headers(options.headers);
+    if (key) headers.set("x-admin-key", key);
+    if (accountType) headers.set("x-account-type", accountType);
+    const response = await fetch(`${origin}${path}`, { ...options, headers });
+    return { response, body: await response.json() };
+}
+
+test("unknown API routes return a JSON 404 instead of the SPA document", async () => {
+    const { response, body } = await request("/api/not-a-route");
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("content-type").split(";")[0], "application/json");
+    assert.deepEqual(body, { error: "API route not found." });
+});
+
+test("session authentication distinguishes invalid keys and account-type mismatches", async () => {
+    const invalid = await request("/api/session", { key: "incorrect-key" });
+    assert.equal(invalid.response.status, 401);
+
+    const admin = await request("/api/session", { key: "qa-admin-key", accountType: "admin" });
+    assert.equal(admin.response.status, 200);
+    assert.deepEqual(admin.body, { role: "admin", name: "Admin" });
+
+    const mismatch = await request("/api/session", { key: "qa-admin-key", accountType: "agent" });
+    assert.equal(mismatch.response.status, 403);
+});
+
+test("agents can list only their properties and cannot access admin-only lead APIs", async () => {
+    const agentProperties = await request("/api/properties", { key: "qa-agent-login-key" });
+    assert.equal(agentProperties.response.status, 200);
+    assert.deepEqual(agentProperties.body.map((property) => property.name), ["Agent listing"]);
+    assert.equal("postedBy" in agentProperties.body[0], false);
+
+    const adminProperties = await request("/api/properties", { key: "qa-admin-key" });
+    assert.equal(adminProperties.response.status, 200);
+    assert.deepEqual(adminProperties.body.map((property) => property.name), ["Agent listing", "Admin listing"]);
+    assert.equal(adminProperties.body[0].postedBy, "QA Agent");
+    assert.equal((await request("/api/leads", { key: "qa-agent-login-key" })).response.status, 403);
+    assert.equal((await request("/api/properties/admin-property", {
+        key: "qa-agent-login-key",
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Attempted takeover" }),
+    })).response.status, 404);
+    assert.equal((await request("/api/properties/admin-property", {
+        key: "qa-agent-login-key",
+        method: "DELETE",
+    })).response.status, 403);
+});
+
+test("agents may view and create amenities but cannot update them", async () => {
+    const listing = await request("/api/amenities", { key: "qa-agent-login-key" });
+    assert.equal(listing.response.status, 200);
+    assert.equal(listing.body[0].name, "Covered parking");
+
+    const created = await request("/api/amenities", {
+        key: "qa-agent-login-key",
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Balcony" }),
+    });
+    assert.equal(created.response.status, 201);
+    assert.equal(created.body.name, "Balcony");
+
+    const update = await request("/api/amenities/qa-amenity", {
+        key: "qa-agent-login-key",
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Changed amenity" }),
+    });
+    assert.equal(update.response.status, 403);
+});
+
+test("agents can create properties with a supported raster image", async () => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({
+        category: "buy",
+        name: "Created listing",
+        location: "Pune",
+        price: "50",
+        priceUnit: "lakhs",
+        type: "For Sale",
+        bhk: "2 BHK",
+        area: "1080",
+        furnishing: "Furnished",
+        parking: "1",
+        floor: "2",
+    })) form.append(name, value);
+    form.append("images", new Blob(["test image bytes"], { type: "image/jpeg" }), "property.jpg");
+    const { response, body } = await request("/api/properties", {
+        key: "qa-agent-login-key",
+        method: "POST",
+        body: form,
+    });
+    assert.equal(response.status, 201);
+    assert.equal(body.name, "Created listing");
+    assert.deepEqual(body.images, ["/api/images/created-property/0"]);
+    assert.equal("createdBy" in body, false);
+});
+
+test("served property images disable MIME sniffing", async () => {
+    const response = await fetch(`${origin}/api/images/qa-property/0`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type").split(";")[0], "image/jpeg");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("non-raster upload types return a clear 400 error", async () => {
+    for (const [mimeType, filename] of [["text/plain", "notes.txt"], ["image/svg+xml", "vector.svg"]]) {
+        const form = new FormData();
+        form.append("images", new Blob(["not a raster image"], { type: mimeType }), filename);
+        const { response, body } = await request("/api/properties", {
+            key: "qa-admin-key",
+            method: "POST",
+            body: form,
+        });
+        assert.equal(response.status, 400);
+        assert.deepEqual(body, { error: "Only JPEG, PNG, GIF, WebP, or AVIF images are allowed." });
+    }
+});

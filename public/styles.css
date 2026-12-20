@@ -4,12 +4,12 @@
     --forest: #641c30;
     --forest-dark: #461321;
     --espresso: #282329;
-    --gold: #c76b61;
-    --gold-soft: #d59a8d;
+    --gold: #8f3d37;
     --ivory: #f6f4ef;
     --paper: #fcfbf8;
     --line: #ddd8cf;
-    --muted: #78736d;
+    --control-border: #8f8880;
+    --muted: #6b665f;
     --danger: #a5484b;
     --rose: #f1eee7;
     --olive: #777760;
@@ -109,10 +109,19 @@ a:focus-visible {
     line-height: 1.7;
 }
 
+.auth-card .kicker {
+    color: #e7a69b;
+}
+
 .stack-form {
     display: grid;
     gap: 18px;
     margin-top: 32px;
+}
+
+.login-key-field {
+    display: grid;
+    gap: 8px;
 }
 
 label {
@@ -124,7 +133,7 @@ input,
 select,
 textarea {
     width: 100%;
-    border: 1px solid var(--line);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-sm);
     padding: 13px 14px;
     background: var(--paper);
@@ -136,13 +145,22 @@ input:focus,
 select:focus,
 textarea:focus {
     border-color: var(--gold);
-    box-shadow: 0 0 0 4px #c76b6126;
+    box-shadow: 0 0 0 4px #8f3d3726;
 }
 
 .auth-card input {
-    border-color: #ffffff38;
+    border-color: #ffffff80;
     background: #ffffff0b;
     color: white;
+}
+
+.auth-card input:focus {
+    border-color: #e7a69b;
+    box-shadow: 0 0 0 4px #e7a69b33;
+}
+
+.auth-card button:focus-visible {
+    outline-color: #e7a69b;
 }
 
 .password-field {
@@ -212,7 +230,7 @@ textarea:focus {
 }
 
 .ghost-button {
-    border: 1px solid var(--gold-soft);
+    border: 1px solid var(--gold);
     background: transparent;
     color: var(--gold);
 }
@@ -230,8 +248,12 @@ textarea:focus {
 }
 
 .form-error {
-    color: #e7a69b;
+    color: var(--danger);
     font-size: 12px;
+}
+
+.auth-card .form-error {
+    color: #e7a69b;
 }
 
 .admin-shell {
@@ -310,6 +332,10 @@ textarea:focus {
     font-size: 10px;
 }
 
+.category-tab.active span {
+    color: #e7a69b;
+}
+
 .sidebar-note {
     display: grid;
     gap: 2px;
@@ -350,8 +376,15 @@ textarea:focus {
 .listing-filters {
     display: flex;
     align-items: end;
+    justify-content: flex-end;
     gap: 12px;
+    flex: 1 1 auto;
     min-width: 0;
+}
+
+.listing-filters input {
+    flex: 1 1 220px;
+    min-width: 180px;
 }
 
 .listing-filters label {
@@ -1138,5 +1171,16 @@ textarea:focus {
 
     .agent-row .property-action-button {
         justify-self: start;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
     }
 }
