@@ -220,18 +220,18 @@ function renderAgents() {
       <div class="listing-toolbar"><div><p class="kicker">Access management</p><h2>Agents</h2></div></div>
       <form id="agent-form" class="agent-create-form">
         <h3 id="agent-form-title">Add an agent</h3>
+        <input name="id" type="hidden" />
         <div class="agent-form-grid">
-          <label>Agent ID (optional)<input name="id" placeholder="Auto-generated; keep an existing ID when importing" /></label>
           <label>Agent name<input name="name" maxlength="100" required /></label>
           <label>Login key<input name="key" type="text" minlength="12" maxlength="256" autocomplete="off" required /></label>
         </div>
-        <p class="muted">Keys are encrypted in the database and visible only to admins. Leave Agent ID blank to generate one automatically.</p>
+        <p class="muted">Login keys are encrypted in the database and visible only to admins.</p>
         <div class="agent-form-actions"><button class="primary-button" type="submit" id="save-agent">Create agent</button><button class="ghost-button" type="button" id="cancel-agent-edit" hidden>Cancel edit</button></div>
         <p id="agent-error" class="form-error"></p>
       </form>
       <div class="agent-list">${agents.length ? agents.map((agent) => `
         <article class="agent-row">
-          <div><strong>${escapeHtml(agent.name)}</strong><small>ID: ${escapeHtml(agent.id)}${agent.managed ? "" : " · Environment configured"}</small></div>
+          <div><strong>${escapeHtml(agent.name)}</strong></div>
           ${agent.keyUnavailable ? `<code class="agent-key-unavailable">Saved key unavailable. Set a new key to restore access.</code>` : `<code>${escapeHtml(agent.key)}</code>`}
           ${agent.managed
         ? `<button type="button" class="property-action-button" data-edit-agent="${escapeHtml(agent.id)}">${agent.keyUnavailable ? "Reset key" : "Edit"}</button>`
