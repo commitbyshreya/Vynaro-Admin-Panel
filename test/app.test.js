@@ -290,6 +290,14 @@ test("agents can list only their properties and cannot access admin-only lead AP
     assert.equal(adminProperties.response.status, 200);
     assert.deepEqual(adminProperties.body.map((property) => property.name), ["Agent listing", "Admin listing"]);
     assert.equal(adminProperties.body[0].postedBy, "QA Agent");
+    assert.equal(adminProperties.body[0].category, "property");
+    assert.equal(adminProperties.body[0].type, "Ready to Move In");
+    assert.equal(adminProperties.body[1].type, "Ready to Move In");
+    const publicProperties = await request("/api/properties/public");
+    assert.deepEqual(
+        [...new Set(publicProperties.body.map((property) => property.type))].sort(),
+        ["Ready to Move In"],
+    );
     assert.equal((await request("/api/leads", agentCredentials)).response.status, 403);
     assert.equal((await request("/api/properties/admin-property", {
         ...agentCredentials,
@@ -328,14 +336,28 @@ test("agents may view and create amenities but cannot update them", async () => 
 });
 
 test("agents can create properties with a supported raster image", async () => {
+    for (const category of ["property", "commercial", "luxury"]) {
+        const invalidListingType = new FormData();
+        invalidListingType.append("category", category);
+        invalidListingType.append("type", "For Sale");
+        const invalid = await request("/api/properties", {
+            username: "qa-agent",
+            password: "qa-agent-login-key",
+            method: "POST",
+            body: invalidListingType,
+        });
+        assert.equal(invalid.response.status, 400);
+        assert.match(invalid.body.error, /Under Construction or Ready to Move In/i);
+    }
+
     const form = new FormData();
     for (const [name, value] of Object.entries({
-        category: "buy",
+        category: "property",
         name: "Created listing",
         location: "Pune",
         price: "50",
         priceUnit: "lakhs",
-        type: "For Sale",
+        type: "Ready to Move In",
         bhk: "2 BHK",
         area: "1080",
         furnishing: "Furnished",
@@ -351,6 +373,7 @@ test("agents can create properties with a supported raster image", async () => {
     });
     assert.equal(response.status, 201);
     assert.equal(body.name, "Created listing");
+    assert.equal(body.type, "Ready to Move In");
     assert.deepEqual(body.images, ["/api/images/created-property/0"]);
     assert.equal("createdBy" in body, false);
 });

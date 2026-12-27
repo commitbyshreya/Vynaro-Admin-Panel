@@ -1,5 +1,7 @@
 import AppError from "../utils/appError.js";
 
+const listingTypes = ["Under Construction", "Ready to Move In"];
+
 function parseAmenities(value) {
     if (!value) return [];
     if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
@@ -32,6 +34,12 @@ function normalizePrice(value, priceUnit) {
 }
 
 export function buildPropertyPayload(body, existing = {}) {
+    const rawCategory = body.category ?? existing.category;
+    const category = rawCategory === "buy" || rawCategory === "projects" ? "property" : rawCategory;
+    if (!["property", "commercial", "luxury"].includes(category)) {
+        throw new AppError(400, "Select a valid collection.");
+    }
+
     const bhk = body.bhk === undefined ? existing.bhk || "" : String(body.bhk || "").trim();
     const area = body.area === undefined ? existing.area || "" : String(body.area || "").trim();
     const furnishing = body.furnishing === undefined ? existing.furnishing || "" : String(body.furnishing || "").trim();
@@ -41,16 +49,20 @@ export function buildPropertyPayload(body, existing = {}) {
     const floor = body.floor === undefined
         ? existing.floor ?? null
         : parseOptionalWholeNumber(body.floor, "Floor");
-    const type = body.type || existing.type || "For Sale";
+    let type = body.type || existing.type || "Ready to Move In";
+    if (type === "Ready to Move") type = "Ready to Move In";
+    if (body.type === undefined && !listingTypes.includes(type)) {
+        type = "Ready to Move In";
+    }
+    if (!listingTypes.includes(type)) {
+        throw new AppError(400, "Listing type must be Under Construction or Ready to Move In.");
+    }
     const possessionYear = type === "Under Construction"
         ? parseOptionalWholeNumber(body.possessionSelection ?? body.possessionYear ?? existing.possessionYear, "Possession year")
         : null;
-    const possessionSelection = body.possessionSelection ?? body.possession;
     const possession = type === "Under Construction"
         ? ""
-        : possessionSelection === undefined
-            ? existing.possession || "Ready to Move"
-            : String(possessionSelection || "Ready to Move").trim();
+        : "Ready to Move In";
     const possessionDetail = possessionYear ? `Possession ${possessionYear}` : possession;
     const meta = [bhk, area ? `${area} sq.ft.` : "", furnishing, possessionDetail].filter(Boolean).join(" · ")
         || body.meta
@@ -58,7 +70,7 @@ export function buildPropertyPayload(body, existing = {}) {
         || "Details available on request";
 
     return {
-        category: body.category,
+        category,
         name: body.name,
         location: body.location,
         price: normalizePrice(body.price, body.priceUnit),

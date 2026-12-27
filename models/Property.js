@@ -1,13 +1,13 @@
 import mongoose from "mongoose";
 
 const propertySchema = new mongoose.Schema({
-    category: { type: String, enum: ["buy", "projects", "commercial", "luxury"], required: true },
+    category: { type: String, enum: ["property", "commercial", "luxury"], required: true },
     name: { type: String, required: true, trim: true },
     location: { type: String, required: true, trim: true },
     price: { type: String, required: true, trim: true },
-    type: { type: String, required: true, trim: true },
+    type: { type: String, enum: ["Under Construction", "Ready to Move In"], required: true, trim: true },
     possessionYear: { type: Number, default: null },
-    possession: { type: String, enum: ["", "Ready to Move"], default: "" },
+    possession: { type: String, enum: ["", "Ready to Move In"], default: "" },
     meta: { type: String, required: true, trim: true },
     bhk: { type: String, default: "" },
     area: { type: String, default: "" },

@@ -1,6 +1,6 @@
 # Vynaro Prime Admin Panel
 
-A small Node.js + Express + MongoDB admin application for managing Buy, Projects, Commercial, and Luxury listings.
+A small Node.js + Express + MongoDB admin application for managing Property, Commercial, and Luxury listings.
 
 ## Setup
 
@@ -26,7 +26,7 @@ The Express application is split by responsibility: `config/` owns environment a
 
 ## Listing fields
 
-The admin form supports category, listing type, and one Possession year dropdown that offers years for under-construction properties or Ready to Move for other listing types. It also supports numeric price amount with K (thousand), Lac (lakhs), or Cr unit, BHK, built-up area, furnishing, numeric parking spaces and floor, description, database-managed amenity checkboxes, up to 12 images, featured state, and published state. JPEG, PNG, GIF, WebP, and AVIF images are accepted; images are compressed to JPEG in the browser before upload. Manage amenity names from the Amenities collection in the admin sidebar; property records continue to store selected amenity names as strings. Listing types include For Sale, Under Construction, Ready to Move, New Launch, and Resale. Prices are normalized to a consistent `₹... K`, `₹... Lac`, or `₹... Cr` display format, and BHK, area, furnishing, possession year or status are combined into the storefront metadata line. Uploaded images are stored as binary data in MongoDB and served through `/api/images/:propertyId/:index`. The upload request is limited to 3.5 MB to stay within Vercel's request limit.
+The admin form supports Property, Commercial, and Luxury collections. Every collection has the same two listing types: Under Construction and Ready to Move In. The form also supports a Possession year for under-construction properties, numeric price amount with K (thousand), Lac (lakhs), or Cr unit, BHK, built-up area, furnishing, numeric parking spaces and floor, description, database-managed amenity checkboxes, up to 12 images, featured state, and published state. JPEG, PNG, GIF, WebP, and AVIF images are accepted; images are compressed to JPEG in the browser before upload. Manage amenity names from the Amenities collection in the admin sidebar; property records continue to store selected amenity names as strings. Prices are normalized to a consistent `₹... K`, `₹... Lac`, or `₹... Cr` display format, and BHK, area, furnishing, possession year or status are combined into the storefront metadata line. Uploaded images are stored as binary data in MongoDB and served through `/api/images/:propertyId/:index`. The upload request is limited to 3.5 MB to stay within Vercel's request limit.
 
 ## Tests
 
@@ -34,5 +34,5 @@ Run `npm test` to execute the Node.js built-in API and permissions tests. The su
 
 ## Storefront integration
 
-The storefront fetches `/api/properties/public` on load. Published records are placed into their matching Buy, Projects, Commercial, or Luxury collection, and image URLs are resolved through the admin server. Demo listings remain as fallback content when the admin server is unavailable.
+The storefront fetches `/api/properties/public` on load. Published records are placed into their matching Property, Commercial, or Luxury collection, and image URLs are resolved through the admin server. Legacy Buy and Projects records are returned in the Property collection. Demo listings remain as fallback content when the admin server is unavailable.
 # Vynaro-Admin-Panel

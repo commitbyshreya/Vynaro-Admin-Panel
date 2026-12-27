@@ -6,6 +6,17 @@ import { getExistingImages, getImageUrl, validateImageSize } from "./imageServic
 
 function serializeProperty(property, includeCreator = false, creatorNames = {}) {
     const result = { ...property, _id: String(property._id) };
+    if (result.category === "buy" || result.category === "projects") {
+        result.category = "property";
+    }
+    if (result.type === "Ready to Move") result.type = "Ready to Move In";
+    if (result.type !== "Under Construction" && result.type !== "Ready to Move In") {
+        result.type = "Ready to Move In";
+    }
+    result.possession = result.type === "Under Construction" ? "" : "Ready to Move In";
+    if (typeof result.meta === "string") {
+        result.meta = result.meta.replace(/\bReady to Move\b(?! In)/g, "Ready to Move In");
+    }
     result.parking = property.parking ?? null;
     result.floor = property.floor ?? null;
     result.images = (property.images || []).map((image, index) => getImageUrl(result._id, image, index)).filter(Boolean);
