@@ -10,7 +10,7 @@ A small Node.js + Express + MongoDB admin application for managing Buy, Projects
 4. Set `MONGODB_URI`, `ADMIN_USERNAME`, and a private `ADMIN_PASSWORD` in `.env`.
 5. Set `AGENT_KEY_ENCRYPTION_SECRET` to a private random value of at least 32 characters. Keep it stable and backed up; Project Manager passwords in MongoDB are encrypted with it.
 6. Start with `npm run dev`.
-7. Open `http://localhost:8787`, sign in with the admin username and password, and create Project Manager accounts. Each Project Manager has a unique username and a non-empty password (up to 256 characters).
+7. Open `http://localhost:8787`, sign in with the admin username and password, and create Project Manager accounts. Each Project Manager has a unique username and a password between 6 and 256 characters.
 
 The MongoDB connection string is intentionally read from `.env` and is not committed to the repository.
 

@@ -203,6 +203,20 @@ test("session authentication uses username and password without an account-type 
 
 test("admin can create, edit, and delete a Project Manager", async () => {
     const adminCredentials = { username: "qa-admin", password: "qa-admin-password" };
+    const shortPassword = await request("/api/agents", {
+        ...adminCredentials,
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+            id: "too-short",
+            name: "Too Short",
+            username: "too-short",
+            password: "abc12",
+        }),
+    });
+    assert.equal(shortPassword.response.status, 400);
+    assert.match(shortPassword.body.error, /at least 6 characters/i);
+
     const { response, body } = await request("/api/agents", {
         ...adminCredentials,
         method: "POST",
@@ -211,15 +225,15 @@ test("admin can create, edit, and delete a Project Manager", async () => {
             id: "new-manager",
             name: "New Manager",
             username: "new-manager",
-            password: "abc",
+            password: "abc123",
         }),
     });
     assert.equal(response.status, 201);
     assert.equal(body.username, "new-manager");
-    assert.equal(body.password, "abc");
+    assert.equal(body.password, "abc123");
 
     const listed = await request("/api/agents", adminCredentials);
-    assert.equal(listed.body[0].password, "abc");
+    assert.equal(listed.body[0].password, "abc123");
 
     const edited = await request("/api/agents/new-manager", {
         ...adminCredentials,
@@ -228,23 +242,23 @@ test("admin can create, edit, and delete a Project Manager", async () => {
         body: JSON.stringify({
             name: "Updated Manager",
             username: "new-manager",
-            password: "123",
+            password: "def456",
         }),
     });
     assert.equal(edited.response.status, 200);
-    assert.equal(edited.body.password, "123");
+    assert.equal(edited.body.password, "def456");
     assert.equal((await request("/api/session", {
         username: "new-manager",
-        password: "abc",
+        password: "abc123",
     })).response.status, 401);
     assert.equal((await request("/api/session", {
         username: "new-manager",
-        password: "123",
+        password: "def456",
     })).response.status, 200);
 
     assert.equal((await request("/api/session", {
         username: "new-manager",
-        password: "123",
+        password: "def456",
     })).response.status, 200);
 
     const deleted = await request("/api/agents/new-manager", {

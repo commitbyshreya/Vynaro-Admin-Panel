@@ -315,7 +315,7 @@ function renderAgents() {
         <div class="agent-form-grid">
           <label>Project Manager name<input name="name" maxlength="100" required /></label>
           <label>Username<input name="username" maxlength="80" autocomplete="off" required /></label>
-          <label>Password<div class="password-field manager-password-field"><input id="project-manager-password" name="password" type="password" maxlength="256" autocomplete="new-password" required /><button id="toggle-project-manager-password" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="project-manager-password" title="Show password">${showPasswordIcon}</button></div></label>
+          <label>Password<div class="password-field manager-password-field"><input id="project-manager-password" name="password" type="password" minlength="6" maxlength="256" autocomplete="new-password" required /><button id="toggle-project-manager-password" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="project-manager-password" title="Show password">${showPasswordIcon}</button></div></label>
         </div>
         <p class="muted">Passwords are encrypted in the database. When editing, the current password is shown; leave it unchanged to keep it.</p>
         <div class="agent-form-actions"><button class="primary-button" type="submit" id="save-agent">Create Project Manager</button><button class="ghost-button" type="button" id="cancel-agent-edit" hidden>Cancel edit</button></div>

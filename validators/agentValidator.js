@@ -8,8 +8,8 @@ function validateProjectManagerCredentials(name, username, password, requirePass
     if (!/^[\w.-]{1,80}$/.test(username)) {
         throw new AppError(400, "Username is required and may contain only letters, numbers, periods, underscores, and hyphens.");
     }
-    if ((requirePassword && !password) || password.length > 256) {
-        throw new AppError(400, "Password is required for new accounts and must be 256 characters or fewer.");
+    if ((requirePassword && !password) || (password && password.length < 6) || password.length > 256) {
+        throw new AppError(400, "Password must be at least 6 characters and no more than 256 characters.");
     }
 }
 export function validateAgentCreation(request, _response, next) {
