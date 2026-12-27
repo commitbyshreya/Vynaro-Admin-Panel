@@ -8,5 +8,6 @@ const router = Router();
 router.get("/", requireAdmin, agentController.getAgents);
 router.post("/", requireAdmin, validateAgentCreation, agentController.createAgentAccount);
 router.put("/:id", requireAdmin, validateAgentUpdate, agentController.updateAgentAccount);
+router.delete("/:id", requireAdmin, agentController.deleteAgentAccount);
 
 export default router;

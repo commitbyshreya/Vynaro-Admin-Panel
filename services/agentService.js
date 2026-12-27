@@ -5,6 +5,7 @@ import AppError from "../utils/appError.js";
 
 let cachedCryptoKeys;
 const loggedUndecryptableAgentIds = new Set();
+let activeStatusRemovalComplete = false;
 
 function getCryptoKeys() {
     const secret = environment.agentKeyEncryptionSecret;
@@ -51,7 +52,8 @@ function serializeAgent(agent, encryptionKey) {
     return {
         id: agent.id,
         name: agent.name,
-        key: decryptAgentKey(agent.keyEncrypted, encryptionKey),
+        username: agent.username || agent.id,
+        password: decryptAgentKey(agent.keyEncrypted, encryptionKey),
         managed: true,
     };
 }
@@ -71,6 +73,7 @@ export function getLegacyAgentAccounts() {
         || account.id.trim() === "admin"
         || typeof account.name !== "string"
         || !account.name.trim()
+        || (account.username !== undefined && (typeof account.username !== "string" || !account.username.trim()))
         || typeof account.key !== "string"
         || !account.key.trim()
     )) {
@@ -79,32 +82,62 @@ export function getLegacyAgentAccounts() {
 
     const ids = accounts.map((account) => account.id.trim());
     const keys = accounts.map((account) => account.key);
-    if (new Set(ids).size !== ids.length || new Set(keys).size !== keys.length || keys.includes(environment.adminKey)) {
-        throw new AppError(500, "AGENT_KEYS_JSON must contain unique agent ids and keys that differ from ADMIN_KEY.");
+    const usernames = accounts.map((account) => (account.username || account.id).trim().toLowerCase());
+    if (
+        new Set(ids).size !== ids.length
+        || new Set(keys).size !== keys.length
+        || new Set(usernames).size !== usernames.length
+        || keys.includes(environment.adminPassword)
+        || usernames.includes(environment.adminUsername?.trim().toLowerCase())
+    ) {
+        throw new AppError(500, "AGENT_KEYS_JSON must contain unique IDs and usernames that differ from the admin account, and passwords that differ from the admin password.");
     }
 
-    return accounts.map((account) => ({ ...account, id: account.id.trim(), name: account.name.trim() }));
+    return accounts.map((account) => ({
+        ...account,
+        id: account.id.trim(),
+        name: account.name.trim(),
+        username: (account.username || account.id).trim().toLowerCase(),
+    }));
 }
 
-export async function findManagedAgentByKey(key) {
+export async function findManagedAgentByCredentials(username, password) {
     const { hashKey } = getCryptoKeys();
-    return Agent.findOne({ keyHash: hashAgentKey(key || "", hashKey) })
+    const escapedUsername = username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return Agent.findOne({
+        $or: [
+            { username },
+            { username: { $exists: false }, id: { $regex: `^${escapedUsername}$`, $options: "i" } },
+        ],
+        keyHash: hashAgentKey(password || "", hashKey),
+    })
         .lean();
 }
 
-export async function findLegacyAgentByKey(key) {
-    const account = getLegacyAgentAccounts().find((agent) => agent.key === key);
+export async function findLegacyAgentByCredentials(username, password) {
+    const account = getLegacyAgentAccounts().find((agent) => agent.username === username && agent.key === password);
     if (!account || await Agent.exists({ id: account.id })) return null;
     return account;
 }
 
 export async function listAgents() {
     const { encryptionKey } = getCryptoKeys();
+    if (!activeStatusRemovalComplete) {
+        await Agent.updateMany({}, { $unset: { active: "" } }, { strict: false });
+        activeStatusRemovalComplete = true;
+    }
+    const legacyAccounts = getLegacyAgentAccounts();
     const databaseAgents = await Agent.find().select("+keyEncrypted").sort({ name: 1 }).lean();
     const databaseIds = new Set(databaseAgents.map((agent) => agent.id));
-    const legacyAgents = getLegacyAgentAccounts()
+    const legacyAgents = legacyAccounts
         .filter((agent) => !databaseIds.has(agent.id))
-        .map((agent) => ({ id: agent.id, name: agent.name, key: agent.key, managed: false }));
+        .map((agent) => ({
+            id: agent.id,
+            name: agent.name,
+            username: agent.username,
+            password: agent.key,
+            managed: false,
+        }));
     const managedAgents = databaseAgents.map((agent) => {
         try {
             return serializeAgent(agent, encryptionKey);
@@ -116,7 +149,8 @@ export async function listAgents() {
             return {
                 id: agent.id,
                 name: agent.name,
-                key: null,
+                username: agent.username || agent.id,
+                password: null,
                 managed: true,
                 keyUnavailable: true,
             };
@@ -135,52 +169,73 @@ export async function getAgentNamesById(ids) {
     return Object.fromEntries([...databaseAgents, ...legacyAgents].map((agent) => [agent.id, agent.name]));
 }
 
-export async function createAgent({ id, name, key }) {
-    if (key === environment.adminKey) {
-        throw new AppError(409, "Agent key must be different from the admin key.");
+export async function createAgent({ id, name, username, password }) {
+    if (username === environment.adminUsername?.trim().toLowerCase()) {
+        throw new AppError(409, "Project Manager username must be different from the admin username.");
+    }
+    if (password === environment.adminPassword) {
+        throw new AppError(409, "Project Manager password must be different from the admin password.");
     }
 
-    const legacyConflict = getLegacyAgentAccounts().some((agent) => agent.key === key && agent.id !== id);
-    if (legacyConflict) throw new AppError(409, "This key is already assigned to another agent.");
+    const legacyAccounts = getLegacyAgentAccounts();
+    const legacyConflict = legacyAccounts.some((agent) =>
+        (agent.key === password && agent.id !== id) || (agent.username === username && agent.id !== id));
+    if (legacyConflict) throw new AppError(409, "This username or password is already assigned to another Project Manager.");
 
     const { encryptionKey, hashKey } = getCryptoKeys();
     try {
         const agent = await Agent.create({
             id,
             name,
-            keyHash: hashAgentKey(key, hashKey),
-            keyEncrypted: encryptAgentKey(key, encryptionKey),
+            username,
+            keyHash: hashAgentKey(password, hashKey),
+            keyEncrypted: encryptAgentKey(password, encryptionKey),
         });
         return serializeAgent(agent.toObject(), encryptionKey);
     } catch (error) {
-        if (error.code === 11000) throw new AppError(409, "An agent with this ID or key already exists.");
+        if (error.code === 11000) throw new AppError(409, "A Project Manager with this ID, username, or password already exists.");
         throw new AppError(400, error.message);
     }
 }
 
-export async function updateAgent(id, { name, key }) {
-    if (key === environment.adminKey) {
-        throw new AppError(409, "Agent key must be different from the admin key.");
+export async function updateAgent(id, { name, username, password }) {
+    if (username === environment.adminUsername?.trim().toLowerCase()) {
+        throw new AppError(409, "Project Manager username must be different from the admin username.");
+    }
+    if (password && password === environment.adminPassword) {
+        throw new AppError(409, "Project Manager password must be different from the admin password.");
     }
 
-    const legacyConflict = getLegacyAgentAccounts().some((agent) => agent.key === key && agent.id !== id);
-    if (legacyConflict) throw new AppError(409, "This key is already assigned to another agent.");
+    const legacyConflict = getLegacyAgentAccounts().some((agent) =>
+        (agent.username === username && agent.id !== id) || (password && agent.key === password && agent.id !== id));
+    if (legacyConflict) throw new AppError(409, "This username or password is already assigned to another Project Manager.");
 
     const { encryptionKey, hashKey } = getCryptoKeys();
     const agent = await Agent.findOne({ id }).select("+keyHash +keyEncrypted");
-    if (!agent) throw new AppError(404, "Agent not found.");
+    if (!agent) throw new AppError(404, "Project Manager not found.");
 
-    agent.set({
-        name,
-        keyHash: hashAgentKey(key, hashKey),
-        keyEncrypted: encryptAgentKey(key, encryptionKey),
-    });
+    const updates = { name, username };
+    if (password) {
+        updates.keyHash = hashAgentKey(password, hashKey);
+        updates.keyEncrypted = encryptAgentKey(password, encryptionKey);
+    }
+    agent.set(updates);
 
     try {
         await agent.save();
     } catch (error) {
-        if (error.code === 11000) throw new AppError(409, "This key is already assigned to another agent.");
+        if (error.code === 11000) throw new AppError(409, "This username or password is already assigned to another Project Manager.");
         throw new AppError(400, error.message);
     }
     return serializeAgent(agent.toObject(), encryptionKey);
+}
+
+export async function deleteAgent(id) {
+    if (getLegacyAgentAccounts().some((agent) => agent.id === id)) {
+        throw new AppError(409, "Remove this Project Manager from AGENT_KEYS_JSON before deleting the account.");
+    }
+
+    const agent = await Agent.findOneAndDelete({ id });
+    if (!agent) throw new AppError(404, "Project Manager not found.");
+    return { ok: true };
 }

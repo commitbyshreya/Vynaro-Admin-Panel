@@ -3,7 +3,8 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import mongoose from "mongoose";
 
-process.env.ADMIN_KEY = "qa-admin-key";
+process.env.ADMIN_USERNAME = "qa-admin";
+process.env.ADMIN_PASSWORD = "qa-admin-password";
 process.env.AGENT_KEY_ENCRYPTION_SECRET = "qa-encryption-secret-that-is-at-least-32-characters";
 process.env.AGENT_KEYS_JSON = JSON.stringify([
     { id: "qa-agent", name: "QA Agent", key: "qa-agent-login-key" },
@@ -26,7 +27,33 @@ function query(result) {
         select() { return this; },
         sort() { return this; },
         lean: async () => result,
+        then(resolve, reject) {
+            return Promise.resolve(result).then(resolve, reject);
+        },
     };
+}
+
+const managedAgents = [];
+
+function makeManagedAgent(data) {
+    const agent = {
+        ...data,
+        set(updates) {
+            Object.assign(this, updates);
+        },
+        async save() {},
+        toObject() {
+            return {
+                id: this.id,
+                name: this.name,
+                username: this.username,
+                keyHash: this.keyHash,
+                keyEncrypted: this.keyEncrypted,
+            };
+        },
+    };
+    managedAgents.push(agent);
+    return agent;
 }
 
 const properties = [
@@ -65,6 +92,9 @@ const originalModelMethods = {
     agentFind: Agent.find,
     agentFindOne: Agent.findOne,
     agentExists: Agent.exists,
+    agentCreate: Agent.create,
+    agentFindOneAndDelete: Agent.findOneAndDelete,
+    agentUpdateMany: Agent.updateMany,
     amenityFind: Amenity.find,
     amenityCreate: Amenity.create,
     leadFind: Lead.find,
@@ -87,9 +117,29 @@ Property.findById = () => ({
 Property.create = async (data) => ({
     toObject: () => ({ ...data, _id: "created-property" }),
 });
-Agent.find = () => query([]);
-Agent.findOne = () => query(null);
-Agent.exists = async () => null;
+Agent.find = () => query(managedAgents.map((agent) => agent.toObject()));
+Agent.findOne = (filter = {}) => {
+    const agent = managedAgents.find((candidate) => {
+        if (filter.id) return candidate.id === filter.id;
+        if (filter.$or) {
+            const usernameMatches = filter.$or.some((condition) => {
+                if (condition.username) return candidate.username === condition.username;
+                return condition.id?.$regex && new RegExp(condition.id.$regex, condition.id.$options).test(candidate.id);
+            });
+            return usernameMatches && candidate.keyHash === filter.keyHash;
+        }
+        return false;
+    });
+    return query(agent || null);
+};
+Agent.exists = async ({ id }) => managedAgents.some((agent) => agent.id === id);
+Agent.create = async (data) => makeManagedAgent(data);
+Agent.updateMany = async () => ({ modifiedCount: 0 });
+Agent.findOneAndDelete = async ({ id }) => {
+    const index = managedAgents.findIndex((agent) => agent.id === id);
+    if (index < 0) return null;
+    return managedAgents.splice(index, 1)[0];
+};
 Amenity.find = () => query([{ _id: "qa-amenity", name: "Covered parking" }]);
 Amenity.create = async ({ name }) => ({ _id: "created-amenity", name });
 Lead.find = () => query([]);
@@ -113,15 +163,19 @@ after(async () => {
     Agent.find = originalModelMethods.agentFind;
     Agent.findOne = originalModelMethods.agentFindOne;
     Agent.exists = originalModelMethods.agentExists;
+    Agent.create = originalModelMethods.agentCreate;
+    Agent.findOneAndDelete = originalModelMethods.agentFindOneAndDelete;
+    Agent.updateMany = originalModelMethods.agentUpdateMany;
+    managedAgents.length = 0;
     Amenity.find = originalModelMethods.amenityFind;
     Amenity.create = originalModelMethods.amenityCreate;
     Lead.find = originalModelMethods.leadFind;
 });
 
-async function request(path, { key, accountType, ...options } = {}) {
+async function request(path, { username, password, ...options } = {}) {
     const headers = new Headers(options.headers);
-    if (key) headers.set("x-admin-key", key);
-    if (accountType) headers.set("x-account-type", accountType);
+    if (username) headers.set("x-username", username);
+    if (password) headers.set("x-password", password);
     const response = await fetch(`${origin}${path}`, { ...options, headers });
     return { response, body: await response.json() };
 }
@@ -133,48 +187,116 @@ test("unknown API routes return a JSON 404 instead of the SPA document", async (
     assert.deepEqual(body, { error: "API route not found." });
 });
 
-test("session authentication distinguishes invalid keys and account-type mismatches", async () => {
-    const invalid = await request("/api/session", { key: "incorrect-key" });
+test("session authentication uses username and password without an account-type selector", async () => {
+    const invalid = await request("/api/session", { username: "qa-admin", password: "incorrect-password" });
     assert.equal(invalid.response.status, 401);
+    assert.match(invalid.body.error, /forgot your password.*contact the admin/i);
 
-    const admin = await request("/api/session", { key: "qa-admin-key", accountType: "admin" });
+    const admin = await request("/api/session", { username: "qa-admin", password: "qa-admin-password" });
     assert.equal(admin.response.status, 200);
-    assert.deepEqual(admin.body, { role: "admin", name: "Admin" });
+    assert.deepEqual(admin.body, { role: "admin", name: "Admin", username: "qa-admin" });
 
-    const mismatch = await request("/api/session", { key: "qa-admin-key", accountType: "agent" });
-    assert.equal(mismatch.response.status, 403);
+    const projectManager = await request("/api/session", { username: "qa-agent", password: "qa-agent-login-key" });
+    assert.equal(projectManager.response.status, 200);
+    assert.deepEqual(projectManager.body, { role: "agent", name: "QA Agent", username: "qa-agent" });
+});
+
+test("admin can create, edit, and delete a Project Manager", async () => {
+    const adminCredentials = { username: "qa-admin", password: "qa-admin-password" };
+    const { response, body } = await request("/api/agents", {
+        ...adminCredentials,
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+            id: "new-manager",
+            name: "New Manager",
+            username: "new-manager",
+            password: "abc",
+        }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(body.username, "new-manager");
+    assert.equal(body.password, "abc");
+
+    const listed = await request("/api/agents", adminCredentials);
+    assert.equal(listed.body[0].password, "abc");
+
+    const edited = await request("/api/agents/new-manager", {
+        ...adminCredentials,
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+            name: "Updated Manager",
+            username: "new-manager",
+            password: "123",
+        }),
+    });
+    assert.equal(edited.response.status, 200);
+    assert.equal(edited.body.password, "123");
+    assert.equal((await request("/api/session", {
+        username: "new-manager",
+        password: "abc",
+    })).response.status, 401);
+    assert.equal((await request("/api/session", {
+        username: "new-manager",
+        password: "123",
+    })).response.status, 200);
+
+    assert.equal((await request("/api/session", {
+        username: "new-manager",
+        password: "123",
+    })).response.status, 200);
+
+    const deleted = await request("/api/agents/new-manager", {
+        ...adminCredentials,
+        method: "DELETE",
+    });
+    assert.equal(deleted.response.status, 200);
+    assert.deepEqual(deleted.body, { ok: true });
+    const remaining = await request("/api/agents", adminCredentials);
+    assert.equal(remaining.response.status, 200);
+    assert.equal(remaining.body.some((agent) => agent.id === "new-manager"), false);
+
+    const legacyDelete = await request("/api/agents/qa-agent", {
+        ...adminCredentials,
+        method: "DELETE",
+    });
+    assert.equal(legacyDelete.response.status, 409);
 });
 
 test("agents can list only their properties and cannot access admin-only lead APIs", async () => {
-    const agentProperties = await request("/api/properties", { key: "qa-agent-login-key" });
+    const agentCredentials = { username: "qa-agent", password: "qa-agent-login-key" };
+    const adminCredentials = { username: "qa-admin", password: "qa-admin-password" };
+    const agentProperties = await request("/api/properties", agentCredentials);
     assert.equal(agentProperties.response.status, 200);
     assert.deepEqual(agentProperties.body.map((property) => property.name), ["Agent listing"]);
     assert.equal("postedBy" in agentProperties.body[0], false);
 
-    const adminProperties = await request("/api/properties", { key: "qa-admin-key" });
+    const adminProperties = await request("/api/properties", adminCredentials);
     assert.equal(adminProperties.response.status, 200);
     assert.deepEqual(adminProperties.body.map((property) => property.name), ["Agent listing", "Admin listing"]);
     assert.equal(adminProperties.body[0].postedBy, "QA Agent");
-    assert.equal((await request("/api/leads", { key: "qa-agent-login-key" })).response.status, 403);
+    assert.equal((await request("/api/leads", agentCredentials)).response.status, 403);
     assert.equal((await request("/api/properties/admin-property", {
-        key: "qa-agent-login-key",
+        ...agentCredentials,
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: "Attempted takeover" }),
     })).response.status, 404);
     assert.equal((await request("/api/properties/admin-property", {
-        key: "qa-agent-login-key",
+        ...agentCredentials,
         method: "DELETE",
     })).response.status, 403);
 });
 
 test("agents may view and create amenities but cannot update them", async () => {
-    const listing = await request("/api/amenities", { key: "qa-agent-login-key" });
+    const credentials = { username: "qa-agent", password: "qa-agent-login-key" };
+    const listing = await request("/api/amenities", credentials);
     assert.equal(listing.response.status, 200);
     assert.equal(listing.body[0].name, "Covered parking");
 
     const created = await request("/api/amenities", {
-        key: "qa-agent-login-key",
+        ...credentials,
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: "Balcony" }),
@@ -183,7 +305,7 @@ test("agents may view and create amenities but cannot update them", async () => 
     assert.equal(created.body.name, "Balcony");
 
     const update = await request("/api/amenities/qa-amenity", {
-        key: "qa-agent-login-key",
+        ...credentials,
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: "Changed amenity" }),
@@ -208,7 +330,8 @@ test("agents can create properties with a supported raster image", async () => {
     })) form.append(name, value);
     form.append("images", new Blob(["test image bytes"], { type: "image/jpeg" }), "property.jpg");
     const { response, body } = await request("/api/properties", {
-        key: "qa-agent-login-key",
+        username: "qa-agent",
+        password: "qa-agent-login-key",
         method: "POST",
         body: form,
     });
@@ -230,7 +353,8 @@ test("non-raster upload types return a clear 400 error", async () => {
         const form = new FormData();
         form.append("images", new Blob(["not a raster image"], { type: mimeType }), filename);
         const { response, body } = await request("/api/properties", {
-            key: "qa-admin-key",
+            username: "qa-admin",
+            password: "qa-admin-password",
             method: "POST",
             body: form,
         });

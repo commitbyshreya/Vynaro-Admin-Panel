@@ -192,6 +192,15 @@ textarea:focus {
     color: white;
 }
 
+.manager-password-field .password-toggle {
+    color: var(--muted);
+}
+
+.manager-password-field .password-toggle:hover,
+.manager-password-field .password-toggle:focus-visible {
+    color: var(--espresso);
+}
+
 .password-toggle svg {
     width: 20px;
     height: 20px;
@@ -282,6 +291,15 @@ textarea:focus {
     display: flex;
     align-items: center;
     gap: 14px;
+}
+
+.user-identity {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.user-identity strong {
+    color: var(--espresso);
 }
 
 .admin-layout {
@@ -896,7 +914,7 @@ textarea:focus {
 
 .agent-row {
     display: grid;
-    grid-template-columns: minmax(150px, 1fr) minmax(200px, 1.4fr) auto;
+    grid-template-columns: minmax(150px, 1fr) auto;
     align-items: center;
     gap: 14px;
     border: 1px solid var(--line);
@@ -916,6 +934,18 @@ textarea:focus {
 .agent-row small {
     color: var(--muted);
     font-size: 10px;
+}
+
+.agent-row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.agent-row-actions .danger {
+    color: var(--danger);
 }
 
 .agent-row code {
@@ -1162,6 +1192,10 @@ textarea:focus {
 
     .agent-row {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .agent-row-actions {
+        justify-content: flex-start;
     }
 
     .agent-row code {

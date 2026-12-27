@@ -14,7 +14,7 @@ app.use(morgan("dev"));
 
 app.use((request, response, next) => {
     response.header("Access-Control-Allow-Origin", environment.storefrontOrigin);
-    response.header("Access-Control-Allow-Headers", "Content-Type, x-admin-key, x-account-type");
+    response.header("Access-Control-Allow-Headers", "Content-Type, x-username, x-password");
     response.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     if (request.method === "OPTIONS") return response.sendStatus(204);
     return next();

@@ -7,18 +7,18 @@ A small Node.js + Express + MongoDB admin application for managing Buy, Projects
 1. Enter the `admin-panel` directory.
 2. Install dependencies with `npm install`.
 3. Copy `.env.example` to `.env`.
-4. Set `MONGODB_URI` to the provided MongoDB connection string and choose a private `ADMIN_KEY`.
-5. Set `AGENT_KEY_ENCRYPTION_SECRET` to a private random value of at least 32 characters. Keep it stable and backed up; agent keys in MongoDB are encrypted with it.
+4. Set `MONGODB_URI`, `ADMIN_USERNAME`, and a private `ADMIN_PASSWORD` in `.env`.
+5. Set `AGENT_KEY_ENCRYPTION_SECRET` to a private random value of at least 32 characters. Keep it stable and backed up; Project Manager passwords in MongoDB are encrypted with it.
 6. Start with `npm run dev`.
-7. Open `http://localhost:8787`, sign in as Admin, and create agents in the Agents page. Each agent needs a unique key of 12–256 characters.
+7. Open `http://localhost:8787`, sign in with the admin username and password, and create Project Manager accounts. Each Project Manager has a unique username and a non-empty password (up to 256 characters).
 
 The MongoDB connection string is intentionally read from `.env` and is not committed to the repository.
 
 ## Vercel deployment
 
-Deploy the repository as a Vercel project and add `MONGODB_URI`, `ADMIN_KEY`, and `AGENT_KEY_ENCRYPTION_SECRET` under Project Settings → Environment Variables. Redeploy after adding or changing any variable. Vercel uses `api/index.js` as the serverless entrypoint. Uploaded files use Vercel's temporary `/tmp` directory and can disappear between invocations, so use a persistent object-storage provider for production image uploads.
+Deploy the repository as a Vercel project and add `MONGODB_URI`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `AGENT_KEY_ENCRYPTION_SECRET` under Project Settings → Environment Variables. Redeploy after adding or changing any variable. `ADMIN_KEY` remains a supported legacy alias for `ADMIN_PASSWORD`. Vercel uses `api/index.js` as the serverless entrypoint. Uploaded files use Vercel's temporary `/tmp` directory and can disappear between invocations, so use a persistent object-storage provider for production image uploads.
 
-Admins can manage every listing, amenity, and lead, export leads as an Excel-compatible CSV from the Leads page, and create/edit agent names and login keys from the Agents page. Agent keys are encrypted at rest and shown only in the admin interface. Keep `AGENT_KEY_ENCRYPTION_SECRET` unchanged; changing it without first re-encrypting stored keys prevents them from being recovered. If a saved key cannot be decrypted, restore the original secret to recover it or reset that agent's key from the Agents page. Agents can create listings and amenities, view all amenity names, and edit only their own listings; they cannot delete listings or edit/delete amenities. The admin dashboard displays each listing's poster and can filter any collection by agent or admin. Agent entries still present in the legacy `AGENT_KEYS_JSON` setting remain usable and can be imported from the Agents page by matching their existing ID; remove those entries from the environment after importing. Existing listings without ownership data remain admin-owned.
+Admins can manage every listing, amenity, and lead, export leads as an Excel-compatible CSV from the Leads page, and create/edit/delete Project Manager accounts from the Project Managers page. Project Manager usernames are stored in MongoDB and their passwords are encrypted at rest. Existing Project Manager accounts without a username continue to use their account ID as their username. Keep `AGENT_KEY_ENCRYPTION_SECRET` unchanged; changing it without first re-encrypting stored passwords prevents them from being recovered. If a saved password cannot be decrypted, restore the original secret or reset that Project Manager's password. Project Managers can create listings and amenities, view all amenity names, and edit only their own listings; they cannot delete listings or edit/delete amenities. The admin dashboard displays each listing's poster and can filter any collection by Project Manager or admin. Entries still present in the legacy `AGENT_KEYS_JSON` setting remain usable, with the existing account ID as their username and key as their password; they can be imported from the Project Managers page. Remove a legacy entry from `AGENT_KEYS_JSON` before deleting its database account. Existing listings without ownership data remain admin-owned.
 
 ## Application structure
 

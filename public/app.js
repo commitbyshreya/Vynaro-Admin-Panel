@@ -1,6 +1,8 @@
 const app = document.querySelector("#app");
-const storedKey = sessionStorage.getItem("vynaro-admin-key") || "";
-let adminKey = storedKey;
+const storedUsername = sessionStorage.getItem("vynaro-username") || "";
+const storedPassword = sessionStorage.getItem("vynaro-password") || "";
+let loginUsername = storedUsername;
+let loginPassword = storedPassword;
 let properties = [];
 let leads = [];
 let amenities = [];
@@ -10,7 +12,7 @@ let editingAmenityId = null;
 let editingAgentId = null;
 let modalReturnFocus = null;
 let modalKeydownHandler = null;
-let currentUser = { role: "admin", name: "Admin" };
+let currentUser = { role: "admin", name: "Admin", username: "" };
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[character]));
 const imageUrl = (value) => value?.startsWith("http") ? value : value || "";
@@ -25,10 +27,21 @@ function getPriceFields(value = "") {
 const bhkOptions = ["1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK"];
 const listingTypeOptions = ["For Sale", "Under Construction", "Ready to Move", "New Launch", "Resale"];
 const furnishingOptions = ["Unfurnished", "Semi-furnished", "Furnished", "Fully furnished", "Bare shell"];
+const showPasswordIcon = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>`;
+const hidePasswordIcon = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 3 18 18"></path><path d="M10.6 6.2A10.8 10.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16.5 16.5 0 0 1-3.1 3.6M6.2 6.2C3.9 7.7 2.5 12 2.5 12s3.5 6 9.5 6c1 0 1.9-.2 2.7-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>`;
 
 function getLegacyDetails(property) {
     const parts = String(property?.meta || "").split("·").map((part) => part.trim());
     return { bhk: property?.bhk || parts.find((part) => /BHK/i.test(part)) || "", area: property?.area || parts.find((part) => /sq\.?\s*ft/i.test(part))?.replace(/\s*sq\.?\s*ft\.?/i, "") || "", furnishing: property?.furnishing || parts.find((part) => furnishingOptions.includes(part)) || "" };
+}
+
+function togglePasswordVisibility(input, button) {
+    const showPassword = input.type === "password";
+    input.type = showPassword ? "text" : "password";
+    button.setAttribute("aria-label", `${showPassword ? "Hide" : "Show"} password`);
+    button.setAttribute("aria-pressed", String(showPassword));
+    button.title = `${showPassword ? "Hide" : "Show"} password`;
+    button.innerHTML = showPassword ? hidePasswordIcon : showPasswordIcon;
 }
 
 function renderLogin(error = "") {
@@ -39,31 +52,24 @@ function renderLogin(error = "") {
         <h1>Manage the collection.</h1>
         <p class="muted">Sign in to manage property listings and amenities.</p>
         <form id="login-form" class="stack-form">
-          <label>Account type<select id="account-type"><option value="admin">Admin</option><option value="agent">Agent</option></select></label>
-          <div class="login-key-field"><label for="admin-key">Login key</label><div class="password-field"><input id="admin-key" type="password" autocomplete="current-password" required autofocus /><button id="toggle-login-key" class="password-toggle" type="button" aria-label="Show login key" aria-pressed="false" aria-controls="admin-key" title="Show login key"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg></button></div></div>
+          <label for="username">Username<input id="username" name="username" type="text" autocomplete="username" required autofocus /></label>
+          <div class="login-key-field"><label for="password">Password</label><div class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" required /><button id="toggle-login-key" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="password" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg></button></div></div>
           <button class="primary-button" type="submit">Open dashboard <span>↗</span></button>
           ${error ? `<p class="form-error" role="alert" aria-live="polite">${escapeHtml(error)}</p>` : ""}
         </form>
       </section>
     </main>`;
-    document.querySelector("#account-type").value = sessionStorage.getItem("vynaro-account-type") || "admin";
-    const loginKeyInput = document.querySelector("#admin-key");
+    const usernameInput = document.querySelector("#username");
+    const loginPasswordInput = document.querySelector("#password");
+    usernameInput.value = loginUsername;
     const toggleLoginKey = document.querySelector("#toggle-login-key");
-    toggleLoginKey.addEventListener("click", () => {
-        const showKey = loginKeyInput.type === "password";
-        loginKeyInput.type = showKey ? "text" : "password";
-        toggleLoginKey.setAttribute("aria-label", `${showKey ? "Hide" : "Show"} login key`);
-        toggleLoginKey.setAttribute("aria-pressed", String(showKey));
-        toggleLoginKey.title = `${showKey ? "Hide" : "Show"} login key`;
-        toggleLoginKey.innerHTML = showKey
-            ? `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 3 18 18"></path><path d="M10.6 6.2A10.8 10.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16.5 16.5 0 0 1-3.1 3.6M6.2 6.2C3.9 7.7 2.5 12 2.5 12s3.5 6 9.5 6c1 0 1.9-.2 2.7-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>`
-            : `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>`;
-    });
+    toggleLoginKey.addEventListener("click", () => togglePasswordVisibility(loginPasswordInput, toggleLoginKey));
     document.querySelector("#login-form").addEventListener("submit", async (event) => {
         event.preventDefault();
-        adminKey = loginKeyInput.value;
-        sessionStorage.setItem("vynaro-admin-key", adminKey);
-        sessionStorage.setItem("vynaro-account-type", document.querySelector("#account-type").value);
+        loginUsername = usernameInput.value.trim();
+        loginPassword = loginPasswordInput.value;
+        sessionStorage.setItem("vynaro-username", loginUsername);
+        sessionStorage.setItem("vynaro-password", loginPassword);
         const submitButton = event.currentTarget.querySelector('button[type="submit"]');
         submitButton.disabled = true;
         submitButton.setAttribute("aria-busy", "true");
@@ -84,7 +90,14 @@ function renderLoading() {
 }
 
 async function api(path, options = {}) {
-    const response = await fetch(path, { ...options, headers: { "x-admin-key": adminKey, ...(options.headers || {}) } });
+    const response = await fetch(path, {
+        ...options,
+        headers: {
+            "x-username": loginUsername,
+            "x-password": loginPassword,
+            ...(options.headers || {}),
+        },
+    });
     const body = await response.text();
     let data = {};
     try {
@@ -95,8 +108,10 @@ async function api(path, options = {}) {
     if (!response.ok) {
         const error = new Error(data.error || `Request failed (${response.status}).`);
         if (response.status === 401) {
-            sessionStorage.removeItem("vynaro-admin-key");
-            adminKey = "";
+            sessionStorage.removeItem("vynaro-username");
+            sessionStorage.removeItem("vynaro-password");
+            loginUsername = "";
+            loginPassword = "";
         }
         throw error;
     }
@@ -118,13 +133,13 @@ function renderDashboard(initialCategory = "all") {
     app.innerHTML = `
     <main class="admin-shell">
       <header class="admin-header">
-        <div><p class="kicker">Vynaro Prime / ${escapeHtml(currentUser.role)}${isAdmin ? "" : ` · ${escapeHtml(currentUser.name)}`}</p><h1>Property collection</h1></div>
-        <div class="header-actions"><button class="ghost-button" id="new-property">+ Add listing</button><button class="text-button" id="logout">Log out</button></div>
+        <div><p class="kicker">Vynaro Prime / ${isAdmin ? "Admin" : "Project Manager"}</p><h1>Property collection</h1></div>
+        <div class="header-actions"><span class="user-identity">Signed in as <strong>${escapeHtml(currentUser.username)}</strong></span><button class="ghost-button" id="new-property">+ Add listing</button><button class="text-button" id="logout">Log out</button></div>
       </header>
       <section class="admin-layout">
         <aside class="admin-sidebar">
           <p class="sidebar-label">Collections</p>
-          <nav id="category-tabs" aria-label="Collections">${categories.map((category) => `<button class="category-tab ${category === initialCategory ? "active" : ""}" data-category="${category}"${category === initialCategory ? ' aria-current="page"' : ""}>${category === "all" ? "All listings" : category}</button>`).join("")}<button class="category-tab" id="amenities-tab">Amenities</button>${isAdmin ? `<button class="category-tab" id="leads-tab">Advisor leads <span>${leads.length}</span></button><button class="category-tab" id="agents-tab">Agents <span>${agents.length}</span></button>` : ""}</nav>
+          <nav id="category-tabs" aria-label="Collections">${categories.map((category) => `<button class="category-tab ${category === initialCategory ? "active" : ""}" data-category="${category}"${category === initialCategory ? ' aria-current="page"' : ""}>${category === "all" ? "All listings" : category}</button>`).join("")}<button class="category-tab" id="amenities-tab">Amenities</button>${isAdmin ? `<button class="category-tab" id="leads-tab">Advisor leads <span>${leads.length}</span></button><button class="category-tab" id="agents-tab">Project Managers <span>${agents.length}</span></button>` : ""}</nav>
           <div class="sidebar-note"><strong>${properties.length}</strong><span>${isAdmin ? "total listings" : "your listings"}</span></div>
         </aside>
         <section class="listing-area">
@@ -166,9 +181,10 @@ function renderDashboard(initialCategory = "all") {
     document.querySelector("#leads-tab")?.addEventListener("click", () => { window.location.hash = "leads"; renderLeads(); });
     document.querySelector("#agents-tab")?.addEventListener("click", renderAgents);
     document.querySelector("#logout").addEventListener("click", () => {
-        sessionStorage.removeItem("vynaro-admin-key");
-        sessionStorage.removeItem("vynaro-account-type");
-        adminKey = "";
+        sessionStorage.removeItem("vynaro-username");
+        sessionStorage.removeItem("vynaro-password");
+        loginUsername = "";
+        loginPassword = "";
         renderLogin();
     });
     drawListings();
@@ -292,29 +308,40 @@ function renderAgents() {
     const listingArea = document.querySelector(".listing-area");
     setActiveSidebar("agents-tab");
     listingArea.innerHTML = `
-      <div class="listing-toolbar"><div><p class="kicker">Access management</p><h2>Agents</h2></div></div>
+      <div class="listing-toolbar"><div><p class="kicker">Access management</p><h2>Project Managers</h2></div></div>
       <form id="agent-form" class="agent-create-form">
-        <h3 id="agent-form-title">Add an agent</h3>
+        <h3 id="agent-form-title">Add a Project Manager</h3>
         <input name="id" type="hidden" />
         <div class="agent-form-grid">
-          <label>Agent name<input name="name" maxlength="100" required /></label>
-          <label>Login key<input name="key" type="text" minlength="12" maxlength="256" autocomplete="off" required /></label>
+          <label>Project Manager name<input name="name" maxlength="100" required /></label>
+          <label>Username<input name="username" maxlength="80" autocomplete="off" required /></label>
+          <label>Password<div class="password-field manager-password-field"><input id="project-manager-password" name="password" type="password" maxlength="256" autocomplete="new-password" required /><button id="toggle-project-manager-password" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="project-manager-password" title="Show password">${showPasswordIcon}</button></div></label>
         </div>
-        <p class="muted">Login keys are encrypted in the database and visible only to admins.</p>
-        <div class="agent-form-actions"><button class="primary-button" type="submit" id="save-agent">Create agent</button><button class="ghost-button" type="button" id="cancel-agent-edit" hidden>Cancel edit</button></div>
+        <p class="muted">Passwords are encrypted in the database. When editing, the current password is shown; leave it unchanged to keep it.</p>
+        <div class="agent-form-actions"><button class="primary-button" type="submit" id="save-agent">Create Project Manager</button><button class="ghost-button" type="button" id="cancel-agent-edit" hidden>Cancel edit</button></div>
         <p id="agent-error" class="form-error" role="alert" aria-live="polite"></p>
       </form>
       <div class="agent-list">${agents.length ? agents.map((agent) => `
         <article class="agent-row">
-          <div><strong>${escapeHtml(agent.name)}</strong></div>
-          ${agent.keyUnavailable ? `<code class="agent-key-unavailable">Saved key unavailable. Set a new key to restore access.</code>` : `<code>${escapeHtml(agent.key)}</code>`}
+          <div>
+            <strong>${escapeHtml(agent.username)}</strong>
+            <small>Project Manager: ${escapeHtml(agent.name)}</small>
+          </div>
           ${agent.managed
-        ? `<button type="button" class="property-action-button" data-edit-agent="${escapeHtml(agent.id)}">${agent.keyUnavailable ? "Reset key" : "Edit"}</button>`
-        : `<button type="button" class="property-action-button" data-import-agent="${escapeHtml(agent.id)}">Import to database</button>`}
-        </article>`).join("") : `<div class="empty-state"><strong>No agents added</strong><span>Create an agent account to give them a separate login.</span></div>`}</div>`;
+        ? `<div class="agent-row-actions">
+              <button type="button" class="property-action-button" data-edit-agent="${escapeHtml(agent.id)}">${agent.keyUnavailable ? "Reset password" : "Edit"}</button>
+              <button type="button" class="property-action-button danger" data-delete-agent="${escapeHtml(agent.id)}">Delete</button>
+            </div>`
+        : `<div class="agent-row-actions"><button type="button" class="property-action-button" data-import-agent="${escapeHtml(agent.id)}">Import to database</button></div>`}
+        </article>`).join("") : `<div class="empty-state"><strong>No Project Managers added</strong><span>Create a Project Manager account to give them a separate login.</span></div>`}</div>`;
 
     const form = document.querySelector("#agent-form");
     form.addEventListener("submit", saveAgent);
+    const projectManagerPassword = form.elements.password;
+    const toggleProjectManagerPassword = document.querySelector("#toggle-project-manager-password");
+    toggleProjectManagerPassword.addEventListener("click", () => {
+        togglePasswordVisibility(projectManagerPassword, toggleProjectManagerPassword);
+    });
     document.querySelector("#cancel-agent-edit").addEventListener("click", () => {
         editingAgentId = null;
         renderAgents();
@@ -325,6 +352,9 @@ function renderAgents() {
     document.querySelectorAll("[data-import-agent]").forEach((button) => button.addEventListener("click", () => {
         fillAgentForm(agents.find((agent) => agent.id === button.dataset.importAgent));
     }));
+    document.querySelectorAll("[data-delete-agent]").forEach((button) => button.addEventListener("click", () => {
+        deleteProjectManager(button.dataset.deleteAgent);
+    }));
 }
 
 function fillAgentForm(agent) {
@@ -333,15 +363,30 @@ function fillAgentForm(agent) {
     form.elements.id.value = agent.id;
     form.elements.id.disabled = Boolean(agent.managed);
     form.elements.name.value = agent.name;
-    form.elements.key.value = agent.key;
-    document.querySelector("#agent-form-title").textContent = agent.managed ? "Edit agent" : "Import agent";
-    if (agent.keyUnavailable) {
-        form.elements.key.value = "";
-        document.querySelector("#agent-form-title").textContent = "Reset agent login key";
-    }
-    document.querySelector("#save-agent").textContent = agent.keyUnavailable ? "Save new key" : agent.managed ? "Save changes" : "Import agent";
+    form.elements.username.value = agent.username;
+    form.elements.password.value = agent.password || "";
+    form.elements.password.required = !agent.managed || agent.keyUnavailable;
+    document.querySelector("#agent-form-title").textContent = agent.keyUnavailable
+        ? "Reset Project Manager password"
+        : agent.managed ? "Edit Project Manager" : "Import Project Manager";
+    document.querySelector("#save-agent").textContent = agent.keyUnavailable
+        ? "Save new password"
+        : agent.managed ? "Save changes" : "Import Project Manager";
     document.querySelector("#cancel-agent-edit").hidden = false;
     form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function deleteProjectManager(id) {
+    const projectManager = agents.find((agent) => agent.id === id);
+    if (!window.confirm(`Permanently delete ${projectManager?.name || "this Project Manager"}?`)) return;
+    try {
+        await api(`/api/agents/${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (editingAgentId === id) editingAgentId = null;
+        agents = await api("/api/agents");
+        renderAgents();
+    } catch (error) {
+        window.alert(error.message);
+    }
 }
 
 async function saveAgent(event) {
@@ -355,7 +400,8 @@ async function saveAgent(event) {
             body: JSON.stringify({
                 id: values.get("id"),
                 name: values.get("name"),
-                key: values.get("key"),
+                username: values.get("username"),
+                password: values.get("password"),
             }),
         });
         editingAgentId = null;
@@ -520,9 +566,7 @@ async function deleteProperty(id) {
 
 async function loadDashboard() {
     try {
-        currentUser = await api("/api/session", {
-            headers: { "x-account-type": sessionStorage.getItem("vynaro-account-type") || "admin" },
-        });
+        currentUser = await api("/api/session");
         [properties, amenities] = await Promise.all([api("/api/properties"), api("/api/amenities")]);
         if (currentUser.role === "admin") {
             [leads, agents] = await Promise.all([api("/api/leads"), api("/api/agents")]);
@@ -536,9 +580,11 @@ async function loadDashboard() {
     }
 }
 
-if (adminKey) {
+if (loginUsername && loginPassword) {
     renderLoading();
     loadDashboard();
 } else {
+    sessionStorage.removeItem("vynaro-admin-key");
+    sessionStorage.removeItem("vynaro-account-type");
     renderLogin();
 }

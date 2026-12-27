@@ -12,7 +12,7 @@ function serializeProperty(property, includeCreator = false, creatorNames = {}) 
     if (includeCreator) {
         const creatorId = property.createdBy || "admin";
         result.postedById = creatorId;
-        result.postedBy = creatorNames[creatorId] || property.createdByName || (creatorId === "admin" ? "Admin" : "Agent");
+        result.postedBy = creatorNames[creatorId] || property.createdByName || (creatorId === "admin" ? "Admin" : "Project Manager");
     }
     delete result.createdBy;
     delete result.createdByName;
